@@ -77,7 +77,9 @@ control plane (H7) with the orchestrator role absorbed into the assistant.
    `blocked` and `not-implemented`).
 2. **The pipeline is the link graph.** Completing an upstream ticket *divides*:
    the stage agent creates the derived ticket(s) for the next stage and links
-   them (`basis` = the completed ticket). One basis fans out to several children
+   them (`basis` = the completed ticket - left-leg form; a right-leg `test-*`
+   child takes its horizontal partner, never the divider - contracts.md
+   derivation tree). One basis fans out to several children
    (ASPICE work-product derivation).
 3. **Per-stage tickers** (upstream `experimental.automations`, W1 (renamed from schedules in 2.3.1) - adopted): one
    steward session per stage. Each schedule trigger is one **pass** over the
@@ -124,7 +126,9 @@ Therefore:
 
 - **Scope rides the chain (owner rule 2026-11-19):** the `epic` field is
   REMOVED - the requirement IS the scope. A division creates the downstream
-  tickets with `basis` = the completing ticket, and the basis chain up to the
+  tickets with `basis` = the completing ticket (left-leg form; a right-leg
+  `test-*` child takes its horizontal partner, never the divider - contracts.md
+  derivation tree), and the basis chain up to the
   requirement groups the derivation tree (one requirement = one chain; done =
   the chain complete). No separate rollup field, no epic swimlane - the stage
   structure carries the scope.

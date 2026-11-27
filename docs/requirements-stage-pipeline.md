@@ -58,8 +58,9 @@ escalations (NEEDS-HUMAN).
   migrated from advance-time).
 - **FR-003 (AC-1)** event-driven: WHEN an upstream ticket divides, the store
   SHALL create the downstream ticket(s) with `basis` = the completing ticket
-  (the chain to the requirement is the scope - owner rule 2026-11-19) and the
-  upstream's
+  (left-leg form; a right-leg `test-*` child takes its horizontal partner,
+  never the divider - contracts.md derivation tree; the chain to the
+  requirement is the scope - owner rule 2026-11-19) and the upstream's
   artifact references carried over (the chain carries content, not just IDs).
 - **FR-004 (AC-1)** event-driven: WHEN a definition-stage ticket divides, the
   system SHALL also create its paired `test-*` ticket (basis = the

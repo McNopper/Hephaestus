@@ -182,8 +182,9 @@ E8 (loads [SKILL] only). Contracts:
 - `divide(ticket, quota) -> children[] | deferred` — the division step:
   read the done ticket (`get`), create the next-stage children plus the
   paired `test-*` tickets for definition stages (`create` with
-  `basis` = the done ticket, artifact references carried —
-  [DSG §3]). **Atomic per basis ticket** (DS-005): all children of one
+  `basis` = the done ticket (left-leg form; a right-leg `test-*` child
+  takes its horizontal partner, never the divider - contracts.md derivation
+  tree), artifact references carried — [DSG §3]). **Atomic per basis ticket** (DS-005): all children of one
   ticket are created in one step or none are; the quota counts basis tickets
   divided, never child tickets created. Quota exhausted → remaining done
   tickets stay done-without-children and are re-discovered next pass —

@@ -157,7 +157,9 @@ never accepts ([DSG §1]).
 - **C-M2-3 `divide(doneBasis) -> children`** — the division engine
   (E1); runs the stage's division map over a done basis: the definition
   child AND its paired `test-*` child ([DSG §3] paired verification at
-  division), `epic` inherited, `basis` = the done ticket, artifact refs
+  division), `epic` inherited, `basis` = the done ticket (left-leg form;
+  a right-leg `test-*` child takes its horizontal partner, never the
+  divider - contracts.md derivation tree), artifact refs
   carried. Errors: a partially completed division heals at the next
   tick (DD-02) — the engine re-reads existing derivations and creates
   only the missing children.
@@ -410,7 +412,9 @@ common skill only (E5); it does no discipline work.
    blocker state).
 3. **DONE → DIVIDE** (M2, E1 division/link creation) — process forward
    per the division map (C-M2-3): definition child + paired `test-*`
-   child, `epic` inherited, `basis` = the done ticket, artifact refs
+   child, `epic` inherited, `basis` = the done ticket (left-leg form; a
+   right-leg `test-*` child takes its horizontal partner, never the
+   divider - contracts.md derivation tree), artifact refs
    carried; the next stage's READY set grows. Re-derivation idempotent
    (DD-02).
 4. **READY → KICKOFF** (M2, E1 `task_plan_sprint` + `task_claim`; E4

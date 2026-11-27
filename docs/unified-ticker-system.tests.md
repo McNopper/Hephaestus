@@ -73,7 +73,9 @@ Verdict summary: **APPROVE-WITH-NOTES** — all ten criteria PASS; six notes
   list. Live: T-035
   (requirements) reached done 08:44:48.768Z and its division children T-055
   (system) and T-056 (paired test-system) were created at 08:44:48.835/.901Z
-  — same epic U-112, basis = the done ticket; the implementation stage's
+  — same epic U-112, basis = the done ticket (left-leg form; a right-leg
+  `test-*` child takes its horizontal partner, never the divider -
+  contracts.md derivation tree); the implementation stage's
   tickets (T-054/T-057) run concurrently with test-system work (readiness
   rows), exactly the async-pipeline shape the tick section specifies.
 

@@ -115,7 +115,9 @@ resolving NEEDS-HUMAN.
   UNCLEAR → one retry round-trip to the fulfiller);
   (3) DONE without downstream children → divide: create the linked
   next-stage ticket(s) plus the paired `test-*` ticket for definition stages
-  (`basis` = the done ticket, artifact references carried).
+  (`basis` = the done ticket - left-leg form; a right-leg `test-*` child
+  takes its horizontal partner, never the divider - contracts.md derivation
+  tree; artifact references carried).
 - **FR-007 (C1)** event-driven: WHEN READY tickets are kicked off, the ticker
   SHALL plan them into the rolling `ticker-v` sprint record first
   (`task_plan_sprint`) and only then claim them (`task_claim`) — claims take
