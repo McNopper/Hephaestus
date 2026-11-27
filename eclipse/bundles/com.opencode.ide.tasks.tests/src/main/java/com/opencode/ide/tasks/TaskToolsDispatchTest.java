@@ -2,9 +2,11 @@ package com.opencode.ide.tasks;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.opencode.ide.tools.McpDispatcher;
@@ -221,6 +223,95 @@ public class TaskToolsDispatchTest {
     assertEquals(0, board.getAsJsonArray("paused").size());
     assertEquals(1, board.getAsJsonArray("in-progress").size());
     assertEquals(1, board.getAsJsonArray("ready").size());
+  }
+
+  @Test
+  public void taskCreateRefusesTheRightLegPairingAtTheToolSurface() {
+    // T-266 division-mint path: the ticker's division step mints right-leg children through
+    // task_create - same gate, same message as the store verb
+    callOk(
+        "task_create",
+        "{\"project\":\"p\",\"title\":\"root requirement\",\"stage\":\"requirements\"}");
+    callOk(
+        "task_create",
+        "{\"project\":\"p\",\"title\":\"first right-leg join\",\"stage\":\"test-system\","
+            + "\"role\":\"tester\",\"basis\":\"T-001\"}");
+    JsonObject refused =
+        call(
+            "task_create",
+            "{\"project\":\"p\",\"title\":\"violating join\",\"stage\":\"test-design\","
+                + "\"role\":\"tester\",\"basis\":\"T-002\"}");
+    assertTrue(refused.get("isError").getAsBoolean());
+    String text =
+        refused.getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
+    assertTrue(
+        "keeps doctor's I2 message class: " + text,
+        text.contains("the right leg joins LEFT-leg tickets only"));
+    assertTrue(
+        "names the partner rule (the two-direction rule): " + text,
+        text.contains("HORIZONTAL definition partner"));
+    assertTrue("names the violating pair: " + text, text.contains("T-002"));
+    // the refusal minted nothing through the MCP surface
+    String listed = callText("task_list", "{\"project\":\"p\"}");
+    assertEquals(2, JsonParser.parseString(listed).getAsJsonArray().size());
+  }
+
+  @Test
+  public void taskUpdateAdvertisesBasisAsTheCorrectionVerb() {
+    // T-266 AC3: the catalog carries the basis field - the gap T-014 hit when the
+    // correction route was only a hand edit
+    JsonObject response =
+        JsonParser.parseString(
+                dispatcher.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
+            .getAsJsonObject();
+    JsonArray tools = response.getAsJsonObject("result").getAsJsonArray("tools");
+    JsonObject update = null;
+    for (JsonElement tool : tools) {
+      if ("task_update".equals(tool.getAsJsonObject().get("name").getAsString())) {
+        update = tool.getAsJsonObject();
+      }
+    }
+    assertNotNull("task_update is advertised", update);
+    JsonObject props = update.getAsJsonObject("inputSchema").getAsJsonObject("properties");
+    assertTrue("the schema exposes basis: " + props.keySet(), props.has("basis"));
+  }
+
+  @Test
+  public void taskUpdateBasisAttachesThePartnerRefusesTheWrongOneAndClears() {
+    callOk(
+        "task_create",
+        "{\"project\":\"p\",\"title\":\"root requirement\",\"stage\":\"requirements\"}");
+    callOk(
+        "task_create",
+        "{\"project\":\"p\",\"title\":\"definition\",\"stage\":\"design\","
+            + "\"role\":\"developer\"}");
+    callOk(
+        "task_create",
+        "{\"project\":\"p\",\"title\":\"right-leg join without a partner\","
+            + "\"stage\":\"test-design\",\"role\":\"tester\"}");
+    callOk(
+        "task_create",
+        "{\"project\":\"p\",\"title\":\"other right-leg node\",\"stage\":\"test-system\","
+            + "\"role\":\"tester\",\"basis\":\"T-001\"}");
+    // the correction verb ATTACHES the horizontal partner (the recovery for a born-bare join)
+    JsonObject attached =
+        callOk("task_update", "{\"project\":\"p\",\"ticket_id\":\"T-003\",\"basis\":\"T-002\"}");
+    assertEquals("T-002", attached.get("basis").getAsString());
+    // re-pointing at a RIGHT-leg node refuses with the pairing rule, and rolls back
+    JsonObject refused =
+        call("task_update", "{\"project\":\"p\",\"ticket_id\":\"T-003\",\"basis\":\"T-004\"}");
+    assertTrue(refused.get("isError").getAsBoolean());
+    String text =
+        refused.getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
+    assertTrue(
+        "keeps doctor's I2 message class: " + text,
+        text.contains("the right leg joins LEFT-leg tickets only"));
+    JsonObject afterRefusal = callOk("task_get", "{\"project\":\"p\",\"ticket_id\":\"T-003\"}");
+    assertEquals("T-002", afterRefusal.get("basis").getAsString());
+    // explicit null clears the partner (the absent claim stays legal)
+    JsonObject cleared =
+        callOk("task_update", "{\"project\":\"p\",\"ticket_id\":\"T-003\",\"basis\":null}");
+    assertTrue(cleared.get("basis").isJsonNull());
   }
 
   @Test

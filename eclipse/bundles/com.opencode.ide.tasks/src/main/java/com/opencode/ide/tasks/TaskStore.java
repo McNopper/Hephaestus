@@ -294,6 +294,10 @@ public final class TaskStore {
             throw new Invalid(
                 "basis ticket " + spec.basis() + " not found in project " + project + " (U-110)");
           }
+          // T-266: the mint forms the stage/basis pair - doctor's I2 is unreachable by
+          // construction for NEW tickets (same rule, same message class; shipped legacy stays
+          // doctor's domain and is never retro-validated here)
+          requireRightLegJoinsLeftLeg(project, data, stage, spec.basis());
           t.basis = spec.basis();
           // Owner rule 2026-11-20 (no backlogs): birth computes the state - ready when nothing
           // upstream is open, paused while the basis is still open (the dependency wait; the
@@ -456,6 +460,56 @@ public final class TaskStore {
   }
 
   /**
+   * T-266: the I2 pairing rule at the WRITE side - "the right leg joins LEFT-leg tickets only" (the
+   * doctor's walk-time report in {@link #inconsistencies}, I2) mirrored as a refusal for every
+   * write that FORMS a stage/basis pair: the mint ({@link #create}) and {@link #update}'s {@code
+   * stage} / {@code basis} fields. Exact mirror: the rule fires only for a right-leg ticket ({@link
+   * VStages#isVerification}), the basis resolves live OR archive (the same pool doctor's I2
+   * weighs), and an unstaged/unknown-leg target is not an I2 row - while a right-leg ticket born
+   * WITHOUT a basis stays legal (the absent claim is not a false claim: it attaches through the
+   * basis verb later, and doctor's "has no basis" row remains its walk-time check).
+   *
+   * <p>Legacy exemption semantics: the gate runs ONLY when a write forms the pair - shipped files
+   * are never retro-validated (unrelated updates on a wrongly-paired legacy ticket pass, doctor
+   * keeps reporting it, and the correction - re-point at the left-leg partner - stays open), and
+   * {@link #importPmJson} bypasses it by design (it migrates shipped legacy data wholesale; doctor
+   * is that data's oracle).
+   *
+   * @param stage the ticket's stage AFTER the write (null = legacy/untracked)
+   * @param basis the ticket's basis AFTER the write (null = no link)
+   */
+  private void requireRightLegJoinsLeftLeg(
+      String project, ProjectData data, String stage, String basis) {
+    if (basis == null || stage == null || !VStages.isVerification(stage)) {
+      return;
+    }
+    Task target = data.tasks.get(basis);
+    if (target == null) {
+      for (Task a : archived(project)) {
+        if (a.id.equals(basis)) {
+          target = a;
+          break;
+        }
+      }
+    }
+    if (target == null || !VStages.isValid(target.stage) || !VStages.isVerification(target.stage)) {
+      // a dangling basis refuses earlier at its own write (linkExists); an unstaged or
+      // unknown-leg target is not an I2 row - doctor stays quiet about the pair too
+      return;
+    }
+    throw new Invalid(
+        "stage="
+            + stage
+            + " joins back to right-leg ticket "
+            + basis
+            + " (stage="
+            + target.stage
+            + ") - the right leg joins LEFT-leg tickets only (T-266): a test-* ticket's basis is"
+            + " its HORIZONTAL definition partner - test-X -> X (contracts.md 'The derivation"
+            + " tree', the two-direction rule), never another right-leg ticket");
+  }
+
+  /**
    * Lax update of mutable fields, matching the pm server: protected fields ({@code id}, {@code
    * created_at}, {@code history}, {@code comments}) are silently dropped, explicit nulls clear the
    * nullable fields (a null {@code priority} restores the {@code medium} default and a null {@code
@@ -601,6 +655,13 @@ public final class TaskStore {
                 /* protected or unknown: silently dropped (pm parity) */
               }
             }
+          }
+          // T-266: a pairing write re-opens the same rule - basis (the correction verb) and
+          // stage (the Board owner-override path) validate the final pair exactly like the
+          // mint; any other field never touches a stored pair, so a shipped violation stays
+          // doctor-reportable instead of write-refused (the legacy exemption, write-side)
+          if (applied.contains("stage") || applied.contains("basis")) {
+            requireRightLegJoinsLeftLeg(project, data, t.stage, t.basis);
           }
           // The claim door (T-113 double-claim, 2026-11-16): task_claim stays the
           // atomic path; a bare update may not TAKE a live claim - status ->

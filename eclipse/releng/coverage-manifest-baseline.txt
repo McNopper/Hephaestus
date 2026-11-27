@@ -1002,6 +1002,12 @@ com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArchiveReadinessTest#anArchi
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArchiveReadinessTest#doneTicketsStayArchivableOnlyThroughTheChainSafeSweep|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.AutoResumeTest#completingTheBasisAsDoneResumesThePausedChild|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.AutoResumeTest#completingTheBasisAsNotImplementedResumesThePausedChild|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#aStageWriteCannotBirthThePairingThroughTheOtherField|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#mintAcceptsTheDocumentedPairingForms|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#mintRefusesARightLegTicketWhoseBasisIsAnotherRightLegTicket|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#shippedLegacyFilesStayReadableReportedAndCorrectable|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#theGateResolvesTheArchivePoolExactlyLikeDoctorDoes|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#updateReAppliesTheGateOnAPairingWriteAndKeepsTheCorrectionDirectionOpen|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BlockedStateTest#blockedIsAStatusInTheEnum|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BlockedStateTest#blockedTicketsCannotBeClaimed|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BlockedStateTest#blockingEntersTheStateAndClearingLandsBackWhereItWas|pass|-
@@ -1241,7 +1247,10 @@ com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#projec
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#readyQueueOrderThroughListTool|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#routeReviewDoubtValidationMatchesTheSiblingVerbShapes|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskArchiveDoneSweepsAndReportsThroughTheMcpSurface|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskCreateRefusesTheRightLegPairingAtTheToolSurface|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskGetNamesTheArchiveForAnArchivedIdWhileAMissingIdKeepsThePlainNotFound|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskUpdateAdvertisesBasisAsTheCorrectionVerb|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskUpdateBasisAttachesThePartnerRefusesTheWrongOneAndClears|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#todoOpsThroughTools|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#toolsListAdvertisesEveryRegisteredToolWithSchemas|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#unclearVerdictRoundTripsOncePerStageVisitThenEscalatesThroughTheTool|pass|-

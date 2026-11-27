@@ -157,6 +157,15 @@ verdict the ticket; human only on the first/last stage, T-155), `task_stage_agen
 STAGE-AGENT MAP, settable without file edits), `task_doctor` - the stage-flow surface the
 ticker pass builds on.
 
+**Basis as a verb (T-266).** `task_update` carries `basis` as a first-class field - the
+sanctioned correction route for a wrong derivation edge (owner rule 2026-11-19: re-joining is a
+VERB, not a hand edit): re-point it at a live or archived ticket, or send explicit `null` to
+detach. Every pairing WRITE validates the two-direction rule at the write itself - both
+`task_create` and `task_update`'s `stage`/`basis` fields refuse a right-leg ticket whose basis
+is another right-leg ticket (doctor's I2 message class, naming the horizontal-partner rule), so
+a new violation cannot be minted; shipped legacy files are never refused retroactively -
+`task_doctor` stays their report and the `basis` verb their heal.
+
 **Readiness verdict semantics** (what the ticker dispatches on; the per-ticket shape is
 `{id, stage, kind, reason}`): **READY** = upstream (basis chain) done AND inputs unchanged
 since the downstream's last run; **WAIT_UPSTREAM** = the basis still open; **STALE** = an

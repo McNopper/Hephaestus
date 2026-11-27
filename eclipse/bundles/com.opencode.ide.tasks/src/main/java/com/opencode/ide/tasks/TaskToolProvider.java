@@ -511,6 +511,15 @@ public final class TaskToolProvider implements ToolProvider {
                   obj.add("labels", arrP());
 
                   obj.add(
+                      "basis",
+                      strP(
+                          "Re-point the derivation edge (U-110): an upstream/derivation ticket id,"
+                              + " validated live+archive; explicit null clears - the sanctioned"
+                              + " correction route (owner rule 2026-11-19: re-joining is a VERB,"
+                              + " not a hand edit). The two-direction pairing gate (T-266) refuses"
+                              + " a test-* ticket joining another right-leg ticket: a test-*"
+                              + " ticket's basis is its HORIZONTAL definition partner."));
+                  obj.add(
                       "review",
                       strP(
                           "human | ai - who must verdict this ticket (T-155); explicit null"

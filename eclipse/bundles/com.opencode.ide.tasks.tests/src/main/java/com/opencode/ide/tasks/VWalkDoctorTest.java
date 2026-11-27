@@ -2,6 +2,8 @@ package com.opencode.ide.tasks;
 
 import static org.junit.Assert.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
@@ -94,11 +96,17 @@ public class VWalkDoctorTest extends StoreTestHarness {
   }
 
   @Test
-  public void rightLegJoinsBackToLeftLegTicketsOnly() {
+  public void rightLegJoinsBackToLeftLegTicketsOnly() throws Exception {
     Task req = create("root", "requirements", null);
     Task rightOk = create("right ok", "test-system", req.id);
     Task rightBad = create("right bad", "test-system", null);
-    Task rightWorse = create("right worse", "test-design", rightBad.id);
+    // T-266: the mint refuses this pairing now - the shipped-legacy state is built the way
+    // old stores carry it: a hand-edited ticket file (exactly what the doctor exists to
+    // catch); the doctor's detection assertions below stay untouched
+    Task rightWorse = create("right worse", "test-design", null);
+    Path worseFile = store.root().resolve("p").resolve(rightWorse.id + ".md");
+    Files.writeString(
+        worseFile, Files.readString(worseFile).replace("basis: null", "basis: " + rightBad.id));
     store.update("p", rightBad.id, Map.of("status", "in-review"));
     store.update("p", rightWorse.id, Map.of("status", "in-review"));
     List<String> drift = store.inconsistencies("p");
