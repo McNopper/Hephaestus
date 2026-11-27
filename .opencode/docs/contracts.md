@@ -18,12 +18,16 @@ deterministically.
 
 | Axis | Question it answers | Contract |
 |---|---|---|
-| `basis` | *where did I come from?* | the one upstream ticket whose completion spawned me (the derivation edge); entry tickets carry none; the basis chain up to the requirement IS the scope (owner rule 2026-11-19: the `epic` field is gone) |
+| `basis` | *where did I come from?* | the one upstream ticket whose completion spawned me (the derivation edge); for a right-leg `test-*` ticket it is instead the HORIZONTAL definition partner it verifies - the division edge, not the spawner (**The derivation tree** below); entry tickets carry none; the basis chain up to the requirement IS the scope (owner rule 2026-11-19: the `epic` field is gone) |
 | `stage` | *which V-level owns me?* | immutable at creation; drives dispatch and readiness |
 | `status` | *where am I in the lifecycle?* | seven states (owner model 2026-11-20): `ready`, `in-progress`, `in-review`, `done`, `not-implemented`, `paused`, `blocked` - blocked/paused are states with resume rules; direct ENTRY refuses done/not-implemented/paused (the `setBlocked` verb throws), while CHAIN propagation deliberately re-opens them - a done, not-implemented or paused basis hop joins the chain with its pre-block state kept in `resume_to` (symbol-level authorities: the `setBlocked` javadoc's chain rule and its terminal-free chain-walk loop in `TaskStore.java`, pinned by `ChainBlockTest`'s paused-hop pin) |
 
-**The derivation tree.** Division creates children: `basis` = the completed
-ticket. The V walks down the definition leg and up the
+**The derivation tree.** Division creates children, and the `basis` edge runs
+in TWO directions: down the definition (left) leg `basis` = the completing
+(dividing) ticket, while up the verification (right) leg a `test-*` child takes
+`basis` = its HORIZONTAL definition partner (`test-design` → `design`) - never
+the dividing ticket (the engine's I2 rule, `TaskStore.java`: "the right leg
+joins LEFT-leg tickets only"). The V walks down the definition leg and up the
 verification leg by pair (`X` <-> `test-X`). Progress over a requirement = done
 children / all children (`task_list`, `task_traceability`, `task_links`).
 **There are no milestones** - the cross-tree anchors are the requirement's
@@ -46,7 +50,7 @@ A ticket is the **hand-off unit**. Its authoritative shape (per project):
 | `story_points` | int | relative size; `project-manager-estimate-costs` can later feed a `cost` field |
 | `priority` | `low`/`medium`/`high`/`critical` | drives self-claim order |
 | `role` | enum (extensible) | `architect`/`developer`/`tester`/`pm`/`cpp-engineer`/`graphics-engineer` → who claims it |
-| `stage` | enum/null | V pipeline stage (canonical `VStages` order): `requirements`, `system`, `architecture`, `design`, `implementation`, `test-implementation`, `test-design`, `test-architecture`, `test-system`, `test-requirements`; `null` = legacy/untracked. Set at creation for definition work; verification tickets carry their test stage. The V is an **async pipeline**, not a phase gate (U-110): the ticket stays in its stage - completing it divides into linked downstream tickets (`basis` = the completing ticket; the chain to the requirement is the scope), which their own stages' tickers gate via readiness. The wandering verbs (`task_advance`/`task_send_back`/pass-through, U-029) are retired; legacy `stage N passed: reason` markers in old history remain readable. |
+| `stage` | enum/null | V pipeline stage (canonical `VStages` order): `requirements`, `system`, `architecture`, `design`, `implementation`, `test-implementation`, `test-design`, `test-architecture`, `test-system`, `test-requirements`; `null` = legacy/untracked. Set at creation for definition work; verification tickets carry their test stage. The V is an **async pipeline**, not a phase gate (U-110): the ticket stays in its stage - completing it divides into linked downstream tickets (`basis` = the completing ticket on the left leg, the horizontal definition partner on the right leg - **The derivation tree** above; the chain to the requirement is the scope), which their own stages' tickers gate via readiness. The wandering verbs (`task_advance`/`task_send_back`/pass-through, U-029) are retired; legacy `stage N passed: reason` markers in old history remain readable. |
 | `assignee` | string | set by `task_claim` |
 | `acceptance_criteria` | string[] | GIVEN/WHEN/THEN; verification must satisfy all |
 | `labels` | string[] | free tags |

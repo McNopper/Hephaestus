@@ -120,9 +120,12 @@ Per stage:
    prepared, and every done stage ticket TRIGGERS the next stage's ticket(s) -
    for each done ticket without downstream children, create the next-stage
    ticket(s) per your stage's division map - `task_create` with `stage` = the
-   child stage and `basis` = the done ticket's id (THE link: the basis chain up
-   to the requirement is the scope - the requirement IS the epic, owner rule
-   2026-11-19; there is no epic field to set), and carry the artifact references into the
+   child stage and `basis` = the done ticket's id on the left leg; a right-leg
+   `test-*` child instead takes `basis` = its horizontal definition partner
+   (`test-design` -> `design`), never the dividing ticket (doctor I2: "the
+   right leg joins LEFT-leg tickets only"). THE link: the basis chain up to
+   the requirement is the scope - the requirement IS the epic, owner rule
+   2026-11-19; there is no epic field to set; carry the artifact references into the
    description. Deterministic check (owner rule 2026-11-19): `task_doctor`
    reports every walked definition ticket that has no link to its next stage,
    no right-leg join (a `test-*` ticket with `basis` = it), or a dangling
