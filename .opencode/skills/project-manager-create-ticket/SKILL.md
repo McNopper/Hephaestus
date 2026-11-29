@@ -39,7 +39,7 @@ breaks. This skill keeps every ticket claimable and verifiable.
 | `priority` | `low`/`medium`/`high`/`critical`; drives claim order in the ready queue. |
 | `story_points` | Relative size (Fibonacci-ish: 1/2/3/5/8/13). Estimate, don't overthink; later `project-manager-estimate-costs` can feed a `cost` field. |
 | `model` | Optional fleet model override (`provider/model[#variant]`). The cost lever of decomposition: a small, well-specified ticket can run on a cheap model — pin one when the work is mechanical; leave null (server default) when it needs the strong default. |
-| `acceptance_criteria` | Concrete, checkable bullets ("Given … When … Then …"). Verification passes only when all are met. |
+| `acceptance_criteria` | Concrete, checkable bullets ("Given … When … Then …"). Verification passes only when all are met. **Precision bar** (T-270, owner directive 2026-11-29): each bullet states its expected outcome the way the right leg must test it — the exact observable (value / string / count / behaviour / exit code / state), the oracle that observes it, and the discriminator separating done from not-done without interpretation; an AC that cannot fail-to-pass on its own is not yet written (rule: `.opencode/docs/contracts.md` → Expectation precision). |
 | `labels` | Free tags for filtering (e.g. `vulkan`, `regression`). |
 | `basis` | Upstream/parent ticket id for traceability (the derivation edge: definition ticket on a verification ticket, upstream on downstream). Optional but strongly recommended for linking. |
 
@@ -83,6 +83,9 @@ tests/goldens.
 ## Anti-patterns
 
 - Don't open a ticket with no `acceptance_criteria` — it can't be verified.
+- Don't write an AC that cannot fail-to-pass on its own (e.g. "the menu bar disappears"):
+  name the exact observable and the read that separates done from not-done (the precision
+  bar above — trial T-270: such expectations were re-keyed, corrected, or mislabeled at review).
 - Don't mix roles in one ticket — split it so exactly one `role` owns it.
 - **Don't chunk too big** — one ticket is one independently verifiable change
   (one file lane, one mechanism, one doc pass). Past ~3 story points or mixing

@@ -79,7 +79,11 @@ definition stage, its paired verification criteria are created and LINKED in
 the same motion - requirements -> acceptance criteria, system -> integration
 criteria, architecture -> library tests, design -> component tests,
 implementation -> unit tests - so that by the time the V reaches the right
-leg, the tests already exist and decide done / not-done. The pair is written
+leg, the tests already exist and decide done / not-done. **Precision requirement** (owner directive 2026-11-29, T-270):
+the pair carries the EXPECTED OUTCOME at the same precision the left leg carries requirements: (a) the exact observable
+(value, string, count, behaviour, exit code, state), (b) the oracle observing it, (c) the DISCRIMINATOR - what separates
+done from not-done without interpretation. An expectation that cannot fail-to-pass on its own is not yet written
+(contracts.md → Expectation precision). The pair is written
 at stage ENTRY, not at review time: link the criteria as artifacts on the
 ticket (`task_add_artifact`). Whether a pair exists is engine-scored:
 `task_traceability` reports `via`/`self_verified` per ticket from three

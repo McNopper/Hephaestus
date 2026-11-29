@@ -62,6 +62,29 @@ explicitly maps it.
 Provide runnable tests or dependency-rule checks.
 ```
 
+## Expectation precision (the `Expected` column, T-270)
+
+Every `Expected` obeys the rule; at this level the oracle is a **contract / rule
+assert**: the exact verdict of the dependency or boundary check (Allowed/Rejected,
+exit code, named offending edge) — not an assurance that "the boundary holds".
+
+**Rule:** every `Expected` names (a) the exact observable — value, string, count,
+behaviour, exit code or state — (b) the oracle that observes it, and (c) the
+DISCRIMINATOR: what separates done from not-done without interpretation. An
+`Expected` that cannot fail-to-pass on its own is not yet written.
+
+**Worked pair (the trial's recurring reviewer-supplied-discriminator pattern):**
+
+- **Bad** — `Expected: the library boundary holds`: an assurance whose decisive
+  check (scan method, exit-code table, byte-compare) the reviewer had to supply at
+  review time — the right-leg ticket itself decided nothing.
+- **Good** — `Expected: the dependency scan exits 1 naming the edge
+  com.y.api -> com.x.internal` (oracle: rule-scan exit code + edge in output) —
+  the discriminator: the unfixed build exits 0 with no edge named, so exit code +
+  named edge are the read that fails-to-pass there.
+
+The general clause: `.opencode/docs/contracts.md` → Expectation precision.
+
 ## Stage Contract (V-enforcement)
 
 The left leg's artifacts are **persistent truth**; the right leg **validates** — it proves
@@ -71,7 +94,8 @@ they are *there* and *fulfilled*, and creates no new definition:
    with `task_add_artifact` before finishing.
 2. **Validate the pair:** the prompt delivers the paired definition (`architecture` with
    its `ARCH-` dependency-rule ids) — every acceptance criterion maps to a test that
-   proves the library boundary holds.
+   proves the library boundary holds, and its `Expected` meets the precision rule
+   (above): one that cannot fail-to-pass on its own proves nothing.
 3. **A failed validation escalates to its basis:** the blocked ticket returns to
    to the paired definition stage (this stage's pair: `architecture`) with the failing
    evidence. Only a *missing or wrong upstream definition* goes back vertically

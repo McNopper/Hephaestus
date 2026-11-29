@@ -63,6 +63,30 @@ to this software (linked in), not reusable outside it — that is a library's ro
 Provide runnable tests.
 ```
 
+## Expectation precision (the `Expected` column, T-270)
+
+Every `Expected` obeys the rule; at this level the oracle is a **component-contract
+assert**: the exact return value, raised error, emitted event or post-workflow state
+observed THROUGH the component's public interface.
+
+**Rule:** every `Expected` names (a) the exact observable — value, string, count,
+behaviour, exit code or state — (b) the oracle that observes it, and (c) the
+DISCRIMINATOR: what separates done from not-done without interpretation. An
+`Expected` that cannot fail-to-pass on its own is not yet written.
+
+**Worked pair (trial T-064's mislabeled AC-016 + T-051's component pin):**
+
+- **Bad** — `Expected: the component cleans up on uninstall` while the criterion
+  verifies launch behaviour: the expectation points at the WRONG thing (T-064: the
+  round had to correct the record) — even correctly worded, precision over the
+  wrong observable decides nothing.
+- **Good** — `Expected: toggle_fullscreen(true) returns Ok AND is_menu_visible()
+  reads false afterwards; on exit it reads true` (assert both reads) — the
+  discriminator: the pre-fix component returns Ok while the flag stays true, so the
+  flag read is what fails-to-pass there.
+
+The general clause: `.opencode/docs/contracts.md` → Expectation precision.
+
 ## Stage Contract (V-enforcement)
 
 The left leg's artifacts are **persistent truth**; the right leg **validates** — it proves
@@ -72,7 +96,8 @@ they are *there* and *fulfilled*, and creates no new definition:
    with `task_add_artifact` before finishing.
 2. **Validate the pair:** the prompt delivers the paired definition (`design` with its
    `DS-` contract ids) — every acceptance criterion maps to a test that proves the
-   component contract holds.
+   component contract holds, and its `Expected` meets the precision rule (above): one
+   that cannot fail-to-pass on its own proves nothing.
 3. **A failed validation escalates to its basis:** the blocked ticket returns to
    to the paired definition stage (this stage's pair: `design`) with the failing evidence —
    the component test passing at unit level but failing here is exactly this loop. Only a

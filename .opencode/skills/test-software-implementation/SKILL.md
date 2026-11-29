@@ -61,6 +61,32 @@ Provide runnable tests.
 - Dependencies mocked; behaviours not covered.
 ```
 
+## Expectation precision (the `Expected` column, T-270)
+
+Every `Expected` obeys the rule; at this level the oracle is the **exact value /
+assert / golden**: the literal expected value (or golden bytes) the assert compares,
+written before the test runs — never "the right result".
+
+**Rule:** every `Expected` names (a) the exact observable — value, string, count,
+behaviour, exit code or state — (b) the oracle asserting it, and (c) the
+DISCRIMINATOR: what separates done from not-done without interpretation. An
+`Expected` that cannot fail-to-pass on its own is not yet written.
+
+**Worked pair (the trial's reviewer-supplied exit-code discriminator):**
+
+- **Bad** — `Expected: the CLI reports the error`: no value to assert; the decisive
+  read (the exit-code table) was supplied by the reviewer when the test ran — this
+  row itself decided nothing.
+- **Good** — `Expected: MarkdownViewer --bogus exits 2, writes stderr
+  "MarkdownViewer: unknown switch '--bogus'" plus the Try-'--help' line, and
+  leaves stdout empty` (the asserts pinned in launch.rs `text_command`:
+  `Some(EXIT_USAGE)` = 2, `out.is_empty()`, the exact one-liner) — the
+  discriminator: the non-zero exit plus the exact line (the test's own words:
+  "a typo is a NON-zero exit") — a typo path exiting 0 or writing stdout fails
+  those reads.
+
+The general clause: `.opencode/docs/contracts.md` → Expectation precision.
+
 ## Stage Contract (V-enforcement)
 
 The left leg's artifacts are **persistent truth**; the right leg **validates** — it proves
@@ -69,8 +95,9 @@ they are *there* and *fulfilled*, and creates no new definition:
 1. **Your artifact:** the unit tests/golden evidence at the AC-named paths, recorded with
    `task_add_artifact` before finishing.
 2. **Validate the pair:** the prompt delivers the paired definition (`implementation` with
-   its `DS-`/`ARCH-` ids) — every acceptance criterion maps to a test that proves it, and
-   every cited id either passes or is reported.
+   its `DS-`/`ARCH-` ids) — every acceptance criterion maps to a test that proves it,
+   its `Expected` meets the precision rule (above): one that cannot fail-to-pass on its
+   own proves nothing — and every cited id either passes or is reported.
 3. **A failed validation escalates to its basis:** the blocked ticket returns to
    to the paired definition stage (this stage's pair: `implementation`) with the failing
    evidence — "unit works but the design contract is wrong" is exactly this loop. Only a

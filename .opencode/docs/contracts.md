@@ -52,7 +52,7 @@ A ticket is the **hand-off unit**. Its authoritative shape (per project):
 | `role` | enum (extensible) | `architect`/`developer`/`tester`/`pm`/`cpp-engineer`/`graphics-engineer` → who claims it |
 | `stage` | enum/null | V pipeline stage (canonical `VStages` order): `requirements`, `system`, `architecture`, `design`, `implementation`, `test-implementation`, `test-design`, `test-architecture`, `test-system`, `test-requirements`; `null` = legacy/untracked. Set at creation for definition work; verification tickets carry their test stage. The V is an **async pipeline**, not a phase gate (U-110): the ticket stays in its stage - completing it divides into linked downstream tickets (`basis` = the completing ticket on the left leg, the horizontal definition partner on the right leg - **The derivation tree** above; the chain to the requirement is the scope), which their own stages' tickers gate via readiness. The wandering verbs (`task_advance`/`task_send_back`/pass-through, U-029) are retired; legacy `stage N passed: reason` markers in old history remain readable. |
 | `assignee` | string | set by `task_claim` |
-| `acceptance_criteria` | string[] | GIVEN/WHEN/THEN; verification must satisfy all |
+| `acceptance_criteria` | string[] | GIVEN/WHEN/THEN; verification must satisfy all - and with the precision each bullet owes the right leg (**Expectation precision** below; owner directive 2026-11-29, T-270) |
 | `labels` | string[] | free tags |
 | `basis` | string | upstream/derivation ticket id (validated live+archive at create/update; the chain to the requirement is the scope) |
 | `artifacts` | `{kind, ref, note, by, ts}[]` | **where the produced output lives** |
@@ -210,6 +210,28 @@ reports `via` / `self_verified` from THREE signals:
 A definition row with no signal lands in `orphan_definitions` (an orphan is a genuine gap,
 distinguishable from inflation). A definition stage without its linked verification
 counterpart is incomplete work.
+
+### Expectation precision (the right leg, T-270)
+
+The left leg authors precise requirements; the right leg's expectation must be stated
+at the SAME precision (owner directive 2026-11-29) - the field-level clause behind
+AGENTS.md's paired-verification precision requirement. Every `acceptance_criteria`
+bullet and the paired expectation it becomes (a test case's `Expected`, a scenario's
+`Then`) names all THREE:
+
+| Element | Question it answers |
+|---|---|
+| exact observable | WHICH value / string / count / behaviour / exit code / state must hold |
+| oracle | WHAT observes it - owner-run step, assert, probe, golden compare |
+| discriminator | WHAT separates done from not-done without interpretation at test time |
+
+An expectation that cannot fail-to-pass on its own is not yet written: when the
+observer must supply the decisive reading at run or review time, the pair was
+authored too loosely (trial evidence T-270: a probe re-keyed at review because its
+reads passed on the pre-fix baseline too, a false "no disk writes" AC, an
+expectation mislabeled onto the wrong behaviour). Per-level oracle wording lives in
+the five `test-software-*` skills; the AC-authoring bar in
+`project-manager-create-ticket`.
 
 ## Review contract (auto-acceptance + stage-shaped evidence)
 
