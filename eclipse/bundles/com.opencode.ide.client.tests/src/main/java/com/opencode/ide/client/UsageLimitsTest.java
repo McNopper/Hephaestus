@@ -16,13 +16,19 @@ import org.junit.Test;
  * Unit test for the T-152 usage-limits WORDING and per-model projection - the port of the TUI's
  * {@code util/usage-limits.ts} (upstream source read 2026-11-17). Every expectation is a TUI string
  * ({@code $100 left}, {@code Limit reached}, {@code $0 used of $100}, {@code Only you · All
- * models}, {@code Resets Nov 30}), so the Providers view cannot drift from the {@code usage.show}
- * dialog it mirrors. Date cases are built from the machine's own zone, so they hold everywhere.
+ * models}, {@code Resets Jan 1}), so the Providers view cannot drift from the {@code usage.show}
+ * dialog it mirrors. Date cases are built from the machine's own zone, so they hold everywhere -
+ * and they use PAST dates, so they hold for every WHEN too: formatReset renders a day that equals
+ * the real {@code LocalDate.now()} as "today", which is exactly what broke the 2026-11-30 fixture
+ * on the day the clock reached it.
  */
 public class UsageLimitsTest {
 
+  // A PAST date on purpose (see the class javadoc): formatReset shows a day
+  // that equals the real today as "today", so a fixture day must never be a
+  // live calendar day - 2026-11-30 failed both label tests on that date.
   private static final long RESET_MIDNIGHT =
-      LocalDate.of(2026, 11, 30)
+      LocalDate.of(2026, 1, 1)
           .atTime(0, 0)
           .atZone(ZoneId.systemDefault())
           .toInstant()
@@ -65,19 +71,19 @@ public class UsageLimitsTest {
 
   @Test
   public void midnightResetsToTheBareDay() {
-    assertEquals("Nov 30", UsageLimits.formatReset(RESET_MIDNIGHT));
+    assertEquals("Jan 1", UsageLimits.formatReset(RESET_MIDNIGHT));
   }
 
   @Test
   public void anIntradayResetCarriesDayAndTime() {
     long at =
-        LocalDate.of(2026, 12, 25)
+        LocalDate.of(2026, 5, 25)
             .atTime(13, 45)
             .atZone(ZoneId.systemDefault())
             .toInstant()
             .toEpochMilli();
 
-    assertEquals("Dec 25, 1:45 PM", UsageLimits.formatReset(at));
+    assertEquals("May 25, 1:45 PM", UsageLimits.formatReset(at));
   }
 
   @Test
@@ -288,7 +294,7 @@ public class UsageLimitsTest {
     UsageLimits limits = info(budget(100, 0, "each", "set", "all", RESET_MIDNIGHT));
 
     assertEquals(
-        "Workspace: Default · $0 used of $100 · $100 left · Resets Nov 30",
+        "Workspace: Default · $0 used of $100 · $100 left · Resets Jan 1",
         UsageLimits.summary(limits));
   }
 
