@@ -268,10 +268,12 @@ and only a doubt recurring within the same stage visit escalates the ticket to `
   (`assignee` empty), unblocked, `role`-matching — plus the readiness verdict, computed
   inside the same locked transaction (the lock serializes verdict and claim, so there is no
   scan/claim race): a **basis-linked** candidate whose `StageReadiness` verdict is
-  `WAIT_UPSTREAM` or `STALE` is skipped — a child born `ready` while its basis sits
-  in-review without an artifact (the U-081 split between birth's `basisSatisfied` and
-  readiness's artifact check) is never scooped by a blind role-claim, and `STALE` re-runs
-  stay with the ticker's step-4b targeted claim (status + assignee in one `task_update`).
+  `WAIT_UPSTREAM` or `STALE` is skipped — a child born `ready` while its basis is done but
+  carries no artifact (the surviving U-081 split between birth's `basisSatisfied`, which judges
+  only the basis's terminal verdict, and readiness's artifact check — an OPEN basis, `in-review`
+  included, births `paused` at create-time, T-269) is never scooped by a blind role-claim, and
+  `STALE` re-runs stay with the ticker's step-4b targeted claim (status + assignee in one
+  `task_update`).
   `BLOCKED` was never claimable (the unblocked filter) and `RUNNING` cannot occur (the
   status filter). A basis-less candidate is claimable whatever its flow-history verdict
   reads — it has no derivation gate, and dispatch still gates where it belongs: the ticker
