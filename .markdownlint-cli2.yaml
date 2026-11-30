@@ -16,6 +16,10 @@ globs:
 ignores:
   # the task store is runtime data - task_doctor lints it (QUALITY.md)
   - ".harness/tasks/**"
+  # the evidence archive is runtime data too (gitignored under .harness/trash,
+  # moved there from C:\Temp so the Temp folder could be deleted) - evidence
+  # logs are verbatim capture, never repo prose; task_doctor owns their refs
+  - ".harness/trash/**"
   - "**/node_modules/**"
   - "**/target/**"
   # CMake FetchContent downloads (googletest etc.) inside local build dirs:
