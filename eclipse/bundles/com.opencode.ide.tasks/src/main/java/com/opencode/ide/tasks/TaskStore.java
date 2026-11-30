@@ -301,7 +301,9 @@ public final class TaskStore {
           t.basis = spec.basis();
           // Owner rule 2026-11-20 (no backlogs): birth computes the state - ready when nothing
           // upstream is open, paused while the basis is still open (the dependency wait; the
-          // basis's completion resumes it - the auto-resume in update()).
+          // basis's completion resumes it - the auto-resume in update()). T-269 pins the seam:
+          // "open" is judged in basisSatisfied - an OPEN basis (in-review included) births
+          // paused, never ready; only a terminal verdict births ready.
           if (spec.basis() != null && !basisSatisfied(data, spec.basis())) {
             t.status = "paused";
           }
@@ -411,16 +413,36 @@ public final class TaskStore {
   }
 
   /**
-   * The birth/resume test (owner model 2026-11-20): a basis counts as satisfied once it reached a
-   * verdict - {@code in-review} (engine verdict pending) or a terminal state. An absent basis
-   * cannot hold a ticket hostage (create() already validated the link when it was set).
+   * The birth/resume test (owner model 2026-11-20, T-269): the basis counts as satisfied only once
+   * it carries a TERMINAL verdict - {@code done} / {@code not-implemented}, the same completion the
+   * pump resumes on - so every other verdict is the OPEN basis the contract pauses the child on
+   * ("born paused while the basis is open": AGENTS.md states block + task_create's tool
+   * description). Open, enumerated: {@code ready}, {@code in-progress}, {@code in-review}, {@code
+   * paused}, and a chain-blocked hop whose remembered verdict ({@link #verdictStatus}) is still
+   * open. The two deliberate asymmetries, both judged for T-269:
+   *
+   * <ul>
+   *   <li>{@code in-review} counts as OPEN: the verdict the child waits for is the acceptance - a
+   *       review can still fail and block its basis - and the pump does not fire on {@code
+   *       in-review} (only on the terminal pair), so a paused birth spans the review. This is the
+   *       T-080 seam (born ready on an in-review basis, claimed straight through) closed at the
+   *       mint.
+   *   <li>The artifact check stays OUT - U-081's seat is readiness + the claim gate: a DONE basis
+   *       is past completion by definition, so pausing on a missing artifact would wait for a pump
+   *       fire that already happened; the ready child is claim-gated on the artifact instead (the
+   *       surviving S1 split). The verdict read (not {@code b.status}) follows the same rule for a
+   *       chain-blocked hop whose verdict already completed.
+   * </ul>
+   *
+   * <p>An absent basis cannot hold a ticket hostage (create() already validated the link when it
+   * was set).
    */
   private static boolean basisSatisfied(ProjectData data, String basisId) {
     if (basisId == null) {
       return true;
     }
     Task b = data.tasks.get(basisId);
-    return b == null || "in-review".equals(b.status) || b.isTerminal();
+    return b == null || terminalStatus(verdictStatus(b));
   }
 
   /**
@@ -436,6 +458,38 @@ public final class TaskStore {
   /** The terminal verdict pair (owner model 2026-11-20): {@code done} / {@code not-implemented}. */
   private static boolean terminalStatus(String status) {
     return "done".equals(status) || "not-implemented".equals(status);
+  }
+
+  /**
+   * T-268: paused is a ONE-EXIT verdict through {@link #update} (mirrors T-225's terminal guard
+   * shape, judged by the same {@link #verdictStatus}): it may leave only via the RESUME transition
+   * {@code paused -> ready} - the pump's auto-resume when the basis completes, {@code /goal resume}
+   * and an explicit resume all make exactly that move - or stay paused (a no-op rewrite). Any other
+   * exit would carry a paused ticket straight into work around {@link #claim}'s ready-only filter
+   * (AGENTS states block: paused is "never claimed directly - only the resume path moves it";
+   * in-progress is entered from ready by claim). A {@code blocked} rewrite of an ALREADY blocked
+   * hop is not an exit (its verdict stays in {@code resume_to}), so it stays open.
+   *
+   * @param alreadyBlocked the pre-write state - whether the ticket currently sits in {@code
+   *     blocked} (evaluated before any status write)
+   */
+  private static void requirePausedExitToResume(
+      String id, String verdict, String requestedStatus, boolean alreadyBlocked) {
+    if (!"paused".equals(verdict)
+        || requestedStatus == null
+        || "ready".equals(requestedStatus)
+        || "paused".equals(requestedStatus)
+        || ("blocked".equals(requestedStatus) && alreadyBlocked)) {
+      return;
+    }
+    throw new Invalid(
+        "ticket "
+            + id
+            + " cannot exit paused status to '"
+            + requestedStatus
+            + "' (T-268: paused is the dependency wait - only the resume path moves it:"
+            + " paused -> ready (the pump's auto-resume when the basis completes, or the"
+            + " explicit resume), then task_claim takes it from ready)");
   }
 
   /**
@@ -516,20 +570,23 @@ public final class TaskStore {
    * type} the {@code task} default, like create), the constrained fields are validated ({@code
    * role}, {@code status}, {@code priority} (T-249), {@code type} (T-253), {@code stage}, {@code
    * review}, {@code basis}, integer {@code story_points}), and no ENTRY transition graph is
-   * enforced (any LIVE status may be requested - the enforced edges are the two refusals below).
+   * enforced (any LIVE status may be requested - the enforced edges are the three refusals below).
    * One rule beyond validation: {@code status} and {@code blocked} move as ONE state transition
    * (U-067) - blocked=true enters the blocked state (resume = the requested or current status),
    * blocked=false leaves it - and a ticket whose VERDICT ({@link #verdictStatus}) is {@code done}
    * or {@code not-implemented} can never be blocked by DIRECT entry (structural - live incidents
    * W-006/W-007) nor EXIT its terminal status (T-225: it would become claimable again,
-   * contradicting {@link Task#isTerminal()}). The chain walk remains the one deliberate exception:
-   * it re-opens terminal and paused hops, keeping their pre-block verdict in {@code resume_to}
-   * (T-221, pinned by ChainBlockTest). No caller re-opens a terminal ticket through this verb (grep
-   * 2026-11-26: task_update, the Board's setStatus/setStage drops and the /goal verbs only ENTER a
-   * terminal status, move a live one, or resume {@code paused -> ready}; there is no
-   * archive/restore verb) - if a reopen is ever needed it must be an explicit verb that records
-   * history. Divergence: unknown fields are dropped rather than stored (the file format keeps
-   * unknown <em>keys</em> from hand edits, but tool updates cannot introduce new ones).
+   * contradicting {@link Task#isTerminal()}), while a ticket whose VERDICT is {@code paused} can
+   * leave that verdict only through the resume transition {@code paused -> ready} (T-268: AGENTS'
+   * states block - only the resume path moves paused; a bare write may not carry it straight into
+   * work, which would bypass {@link #claim}'s ready-only filter). The chain walk remains the one
+   * deliberate exception: it re-opens terminal and paused hops, keeping their pre-block verdict in
+   * {@code resume_to} (T-221, pinned by ChainBlockTest). No caller re-opens a terminal ticket
+   * through this verb (grep 2026-11-26: task_update, the Board's setStatus/setStage drops and the
+   * /goal verbs only ENTER a terminal status, move a live one, or resume {@code paused -> ready};
+   * there is no archive/restore verb) - if a reopen is ever needed it must be an explicit verb that
+   * records history. Divergence: unknown fields are dropped rather than stored (the file format
+   * keeps unknown <em>keys</em> from hand edits, but tool updates cannot introduce new ones).
    *
    * @param changes snake_case field name -> new value (String/Number/Boolean/List/JsonElement)
    */
@@ -697,6 +754,11 @@ public final class TaskStore {
                   "a paused ticket is never blocked by direct entry (U-038:"
                       + " paused is the dependency wait - resume it first)");
             }
+            // T-268: the same door, judged by VERDICT like the terminal guard below - a
+            // chain-blocked hop whose verdict is paused may not be RETARGETED out of paused
+            // here either (its status reads "blocked", so the U-038 check above misses it;
+            // the retarget would move the verdict to the requested status on clear).
+            requirePausedExitToResume(id, verdict, requestedStatus, t.isBlocked());
             String resume =
                 requestedStatus != null && !"blocked".equals(requestedStatus)
                     ? requestedStatus
@@ -737,6 +799,11 @@ public final class TaskStore {
                       + "' (T-225: done/not-implemented are one-way through task_update -"
                       + " reopening needs an explicit verb that records history)");
             }
+            // T-268: paused is a one-exit verdict the same way - the bare status write may
+            // only make the RESUME move (paused -> ready) or rewrite paused onto itself;
+            // everything else (in-progress, in-review, done, ...) bypasses the resume path
+            // and task_claim's ready-only filter.
+            requirePausedExitToResume(id, verdict, requestedStatus, t.isBlocked());
             t.status = requestedStatus;
           }
           // Owner rule 2026-11-20 (the pump): the moment a ticket completes, the tickets
@@ -1157,8 +1224,10 @@ public final class TaskStore {
   /**
    * U-038: park a ticket for maintenance - status {@code paused} (visible, never blocked by direct
    * entry - the chain walk can still re-open it, keeping the pre-block state in {@code resume_to} -
-   * and never NEEDS-HUMAN), the reason in history. Resume is a plain status update back to {@code
-   * in-progress}: the branch and its checkpointed WIP survived the shutdown.
+   * and never NEEDS-HUMAN), the reason in history; the assignee is cleared with the park. Resume is
+   * a plain status update back to {@code ready} (T-268: paused exits only via the resume transition
+   * - in-progress is entered from ready by claim, so the pump re-claims the parked work); the
+   * branch and its checkpointed WIP survived the shutdown.
    *
    * @throws Invalid when the ticket's verdict is terminal (T-225: mirrors setBlocked's direct-entry
    *     refusal - a done/not-implemented ticket is never paused)
@@ -1280,13 +1349,14 @@ public final class TaskStore {
    *
    * <p>What gets skipped: a <em>basis-linked</em> candidate whose verdict is {@code WAIT_UPSTREAM}
    * or {@code STALE}. This is the exact birth/readiness split S1 named - {@link #basisSatisfied}
-   * counts an in-review basis as satisfied with NO artifact check, while readiness requires the
-   * artifact (U-081), so such a child sits {@code status: ready} while its derivation gate says
-   * wait; a blind role-claim used to scoop it. {@code STALE} re-runs belong to the ticker's
-   * dedicated step 4b (targeted claim by id + the re-run brief), never to a blind claim without the
-   * brief. {@code BLOCKED} was never claimable ({@code !t.isBlocked()} below; readiness's {@code
-   * BLOCKED} == isBlocked) and {@code RUNNING} cannot occur (the status filter requires {@code
-   * ready}).
+   * judges only the basis's terminal VERDICT (T-269: an OPEN basis - {@code in-review} included -
+   * births a {@code paused} child that never enters this candidate set), while readiness
+   * additionally requires the artifact (U-081), so a child of a done-but-unartifacted basis sits
+   * {@code status: ready} while its derivation gate says wait; a blind role-claim used to scoop it.
+   * {@code STALE} re-runs belong to the ticker's dedicated step 4b (targeted claim by id + the
+   * re-run brief), never to a blind claim without the brief. {@code BLOCKED} was never claimable
+   * ({@code !t.isBlocked()} below; readiness's {@code BLOCKED} == isBlocked) and {@code RUNNING}
+   * cannot occur (the status filter requires {@code ready}).
    *
    * <p>What stays claimable: a <em>basis-less</em> candidate whatever its flow-history verdict
    * reads. It has no derivation gate to wait on - the legacy flow verdict ({@code no done/in-review

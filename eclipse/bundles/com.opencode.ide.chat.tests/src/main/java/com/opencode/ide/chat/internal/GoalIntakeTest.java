@@ -88,6 +88,8 @@ public class GoalIntakeTest {
     Task child1 = child(goalId, "system", "step one");
     child(child1.id, "design", "step two");
     Task doneChild = child(goalId, "test-implementation", "verification step");
+    // T-268: division children are born paused on the open goal - the resume path first ...
+    store.update("p", doneChild.id, Map.of("status", "ready"));
     store.update("p", doneChild.id, Map.of("status", "done")); // verification: exempt from the gate
 
     GoalIntake.Result paused = GoalIntake.verb(store, "p", goalId, "pause");

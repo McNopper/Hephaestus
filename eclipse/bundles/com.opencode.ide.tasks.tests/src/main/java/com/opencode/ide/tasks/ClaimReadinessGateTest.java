@@ -18,9 +18,10 @@ import org.junit.rules.TemporaryFolder;
  *
  * <ul>
  *   <li>a BASIS-linked candidate gated by its verdict ({@code WAIT_UPSTREAM} / {@code STALE}) is
- *       skipped - the S1 split: birth's {@code basisSatisfied} counts an in-review basis with no
- *       artifact check while readiness requires the artifact (U-081), so such a child is {@code
- *       status: ready} yet must not be scooped;
+ *       skipped - the surviving S1 split (T-269): birth's {@code basisSatisfied} judges only the
+ *       basis's terminal VERDICT while readiness additionally requires the artifact (U-081), so a
+ *       child of a done-but-unartifacted basis is {@code status: ready} yet must not be scooped (an
+ *       OPEN basis - in-review included - now births {@code paused}: pinned in BirthStateTest);
  *   <li>{@code READY} still claims (the gate opens when the artifact lands);
  *   <li>a BASIS-LESS candidate keeps its plain role-claim whatever its flow-history verdict reads -
  *       no derivation gate, and T-220's doubt-loop fixture ({@code
@@ -58,15 +59,21 @@ public class ClaimReadinessGateTest {
     throw new AssertionError("no readiness row for " + id);
   }
 
-  /** The upstream parent: a different role, so the developer claim never sees it. */
-  private Task architectParent(String stage) {
+  /**
+   * The upstream parent: a different role, so the developer claim never sees it. It reaches its
+   * TERMINAL verdict without an artifact BEFORE the child is minted - T-269 moved the in-review
+   * birth to paused (pinned in BirthStateTest), so the surviving birth/readiness split this class
+   * pins is the done-but-unartifacted basis (birth sees the terminal verdict, readiness waits for
+   * the artifact, U-081). Stageless: the done-time gate exempts unstaged tickets, so {@code done}
+   * lands bare.
+   */
+  private Task architectParent() {
     Task parent =
         store.create(
             PROJECT,
             new TaskStore.CreateSpec(
-                "upstream work", "", "task", "architect", "medium", 0, List.of(), List.of(), "T"),
-            stage);
-    store.update(PROJECT, parent.id, Map.of("status", "in-review"));
+                "upstream work", "", "task", "architect", "medium", 0, List.of(), List.of(), "T"));
+    store.update(PROJECT, parent.id, Map.of("status", "done"));
     return parent;
   }
 
@@ -89,13 +96,14 @@ public class ClaimReadinessGateTest {
                 null,
                 basis),
             stage);
-    assertEquals("born ready: basisSatisfied counts the in-review verdict", "ready", child.status);
+    assertEquals(
+        "born ready: the basis carries its terminal verdict (T-269)", "ready", child.status);
     return child;
   }
 
   @Test
   public void claimRefusesTheWaitUpstreamChildBornReadyAndClaimsItOnceTheArtifactLands() {
-    Task parent = architectParent("system");
+    Task parent = architectParent();
     Task child = developerChildBasis(parent.id, "design");
 
     assertEquals(
@@ -117,7 +125,7 @@ public class ClaimReadinessGateTest {
 
   @Test
   public void claimSkipsTheGatedChildAndHandsTheNextClaimableTicket() {
-    Task parent = architectParent("system");
+    Task parent = architectParent();
     Task child = developerChildBasis(parent.id, "design");
     Task plain = store.create(PROJECT, TaskStore.CreateSpec.of("plain stageless work"));
 

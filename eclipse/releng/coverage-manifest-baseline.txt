@@ -1008,6 +1008,11 @@ com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#mintRef
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#shippedLegacyFilesStayReadableReportedAndCorrectable|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#theGateResolvesTheArchivePoolExactlyLikeDoctorDoes|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#updateReAppliesTheGateOnAPairingWriteAndKeepsTheCorrectionDirectionOpen|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BirthStateTest#aChainBlockedBasisWhoseVerdictAlreadyCompletedBirthsReady|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BirthStateTest#aTerminalVerdictBasisBirthsReadyThroughBothDoneStates|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BirthStateTest#anInReviewBasisBirthsPausedNotReady|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BirthStateTest#everyOpenBasisVerdictBirthsPaused|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BirthStateTest#theBornPausedChildOnlyLeavesThroughTheResumePathAndThePump|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BlockedStateTest#blockedIsAStatusInTheEnum|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BlockedStateTest#blockedTicketsCannotBeClaimed|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BlockedStateTest#blockingEntersTheStateAndClearingLandsBackWhereItWas|pass|-
@@ -1045,6 +1050,12 @@ com.opencode.ide.tasks.tests|com.opencode.ide.tasks.InputsChangedStampTest#theSt
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PauseResumeTest#pausedIsVisibleNotBlockedAndCarriesItsReason|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PauseResumeTest#resumeIsAPlainStatusUpdate|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PauseResumeTest#setPausedRefusesATerminalTicketButStillParksAndResumesLiveWork|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PausedExitGuardTest#aChainBlockedHopWithAPausedVerdictCannotExitEither|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PausedExitGuardTest#bareUpdateRefusesToTakeAPausedTicketStraightIntoWork|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PausedExitGuardTest#claimRefusesPausedOnBothDoors|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PausedExitGuardTest#everyOtherWorkExitFromPausedIsRefused|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PausedExitGuardTest#thePumpAutoResumeStillWorks|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PausedExitGuardTest#theResumeTransitionStaysLegal|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PmImportTest#countersCarryOverSoIdsContinue|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PmImportTest#importRefusesToReplaceATerminalOrArchivedRecordButKeepsLiveAndFreshImports|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.PmImportTest#importedTasksParticipateInTheReadyQueueAndClaims|pass|-

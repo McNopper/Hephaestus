@@ -155,8 +155,12 @@ public class BasisPairingGateTest extends StoreTestHarness {
         file, Files.readString(file).replace("basis: " + req.id, "basis: " + other.id));
     // reads never throw - the legacy record is data, not an error
     assertEquals(other.id, store.get("p", right.id).basis);
-    // unrelated maintenance still works on a wrongly-paired legacy ticket (the gate fires
-    // on pairing writes only - this status write also walks it into doctor's scan scope)
+    // T-268: the fixture ticket is born paused on its open basis, so the maintenance walk
+    // goes through the resume path first (paused -> ready) - the gate still fires on
+    // pairing writes only
+    store.update("p", right.id, Map.of("status", "ready"));
+    // unrelated maintenance still works on a wrongly-paired legacy ticket (this status
+    // write also walks it into doctor's scan scope)
     store.update("p", right.id, Map.of("status", "in-review"));
     List<String> drift = store.inconsistencies("p");
     assertTrue(

@@ -12,7 +12,8 @@ import org.junit.Test;
 /**
  * U-038 pause semantics: a ticket parked for maintenance reads as {@code paused} (visible, never
  * blocked, never NEEDS-HUMAN) with its reason in history, and resume is a plain status update back
- * to in-progress.
+ * to ready (T-268: paused exits only via the resume transition - in-progress is entered from ready
+ * by claim, so the parked work goes back to the pump, not around it).
  */
 public class PauseResumeTest extends StoreTestHarness {
 
@@ -60,10 +61,23 @@ public class PauseResumeTest extends StoreTestHarness {
                 "T"),
             "implementation");
     t = store.setPaused("p", t.id, "maintenance", "shutdown");
+    Task parked = t;
 
-    Task resumed = store.update("p", t.id, Map.of("status", "in-progress"));
+    // T-268: the parked ticket may not be carried straight into work (in-progress is entered
+    // from ready by claim only - the refusal names the resume path) ...
+    TaskStore.Invalid refused =
+        assertThrows(
+            TaskStore.Invalid.class,
+            () -> store.update("p", parked.id, Map.of("status", "in-progress")));
+    assertTrue(
+        refused.getMessage(), refused.getMessage().contains("only the resume path moves it"));
+    assertTrue(
+        "the refusal names the resume: " + refused.getMessage(),
+        refused.getMessage().contains("paused -> ready"));
+    assertEquals("the refusal leaves it parked", "paused", store.get("p", t.id).status);
 
-    assertEquals("in-progress", resumed.status);
+    // ... and the plain status update still RESUMES (paused -> ready, the pump's move)
+    assertEquals("ready", store.update("p", t.id, Map.of("status", "ready")).status);
     assertTrue("paused is a valid store status", Task.VALID_STATUSES.contains("paused"));
   }
 
