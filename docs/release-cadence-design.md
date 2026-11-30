@@ -175,17 +175,22 @@ recorder of cut results and failures ([SYS §2 row 2]).
   paraphrase is forbidden — a re-recording that is not the owner's words is
   a fabricated owner identity; if the words are ambiguous as evidence, ask
   the owner, never author owner text.
-- `executeCut(go: OwnerGo, push: bool) -> CutResult | CutFailure` — the E3
-  invocation of C4. Preconditions, all three at contract level: the owner's
+- `executeCut(go: OwnerGo, version: X.Y.Z, push: bool) -> CutResult | CutFailure`
+  — the E3 invocation of C4 (DESIGN INTENT per DS-006: a behavioral
+  run-surface name for C3's duty, not an implemented function — no code
+  carries `executeCut`/`CutResult`; the code surface is `release.ps1`
+  itself). Preconditions, all four at contract level: the owner's
   explicit go (R5 — the release decision; **no default exists**); BETWEEN
   passes on a quiet tree (N3 — the script's dirty-tree guard is only
-  satisfiable there); `push=true` only on the owner's explicit `-Push` go.
-  The release version is **derived, never passed**: the current reactor
-  `-SNAPSHOT` stripped (live anchors: `0.2.1-SNAPSHOT` → `v0.2.1`, then
-  `0.2.2-SNAPSHOT`) — no version invention in chat ([SYS §4.2]). errors:
-  every C4 guard/Die path lands as `recordCutFailure` (below); tickets,
-  records and verdicts are untouched (N4); retry at the next evaluation or
-  the next go.
+  satisfiable there); `push=true` only on the owner's explicit `-Push` go;
+  the version is an **explicit plain `X.Y.Z` passed as the mandatory
+  `-ReleaseVersion` argument** (mandatory since baseline — the reactor
+  version is the obvious choice, but the SCRIPT requires the argument).
+  No derivation exists anywhere: the script's format guard rejects any
+  suffixed value, and there is no version invention in chat ([SYS §4.2]).
+  errors: every C4 guard/Die path lands as `recordCutFailure` (below);
+  tickets, records and verdicts are untouched (N4); retry at the next
+  evaluation or the next go.
 - `recordCut(result: CutResult) -> void` — results recorded back over E2
   ([ARCH] Path A step 6): a `git` artifact (tag / release-commit refs), an
   acceptance comment on the wave's acceptance instance, a `docs/HISTORY.md`
@@ -211,8 +216,14 @@ however owner-shaped the text ([SYS §3.2]).
 guards are the single validation layer. This design adds only the
 invocation/result contract:
 
-- `release.ps1 [-Push] [-BumpNext]` — invoked from inside the repository, on
-  the release branch, clean tree; runs the D-002 sequence: set-version to the
+- `release.ps1 -ReleaseVersion <X.Y.Z> [-Branch <name>] [-DryRun] [-SkipBuild] [-Push] [-BumpNext]`
+  — invoked from inside the repository, on the release branch, clean
+  tree; `-ReleaseVersion` is MANDATORY (plain X.Y.Z — the reactor version
+  is the obvious choice, but the script requires the argument), `-Branch`
+  defaults to `main`, the remaining switches are optional (`-DryRun`
+  rehearses in a scratch worktree touching nothing; `-SkipBuild` re-runs
+  the git phase without the gate after a green run); runs the D-002
+  sequence: set-version to the
   release version across the reactor → the quality gate
   (`clean verify -Pquality`) → the "Release vX.Y.Z" commit + annotated tag
   → optional `-Push` (branch + tag). The default run ends there — the
@@ -222,16 +233,22 @@ invocation/result contract:
 - errors — every one a `Die` that aborts before harm: repository check;
   build-wrapper check; X.Y.Z format (rejects ANY suffixed version — this is
   where an invented version dies, the second wall behind DS-003);
-  tag-exists (live: `v0.1.10`, `v0.1.11`, `v0.2.0` exist); branch check;
+  tag-exists (illustrative example: as of T-094's 2026-11-15 morning
+  observation the live tags were `v0.1.10`, `v0.1.11`, `v0.2.0` — `v0.3.0`
+  was tagged later that day; as of 2026-11-30 the tags run through
+  `v1.0.0`); branch check;
   dirty-tree check; fetch-freshness check; push failure (leaves honest
   local-only state). The quality-gate failure reverts the version bump and
   aborts before any commit — nothing is ever half-released ([SYS §4.2]; N4).
 - **No store contract exists on C4's surface** (DS-004 — the C4→C1 denial
-  visible as absence): the script RETURNS `CutResult`/`CutFailure` to its
-  caller (C3 over E3, or the owner personally over E4) and git anchors
-  RESULTS — the tag, the release commits — never the trigger ([SYS §3.1];
-  T-094 TN-3; the structural form of [REC G5] "release unaffected"). All
-  recording is the caller's duty (C3 over E2; the owner over E9).
+  visible as absence): the script returns nothing structured — its
+  outcome surface is exit-or-`Die` plus the git anchors — and the CALLER
+  consumes it (C3 over E3, or the owner personally over E4), assembling
+  the caller-side `CutResult`/`CutFailure` record shape (§4) from that
+  outcome; git anchors RESULTS — the tag, the release commits — never the
+  trigger ([SYS §3.1]; T-094 TN-3; the structural form of [REC G5]
+  "release unaffected"). All recording is the caller's duty (C3 over E2;
+  the owner over E9).
 
 ### C5 — knowledge (static) — explicit pass-through
 
@@ -285,8 +302,12 @@ produced PENDING, T-094 ITS-005).
 - `OwnerGo` — the owner's explicit go, given in chat or person; no default
   value exists in any contract (DS-003).
 - `CutResult {tag, releaseCommit, snapshotCommit, pushed}` and
-  `CutFailure {step, reason}` — the script's two outcome shapes;
-  caller-consumed return values, never self-recorded (DS-004).
+  `CutFailure {step, reason}` — the CALLER-side outcome record shapes:
+  design-intent data (DS-006) the caller assembles from the script's
+  observable outcome (exit/`Die` + git state; release.ps1 itself returns
+  nothing structured) and records over E2; `pushed` fills only under
+  `-Push`, `snapshotCommit` only under `-BumpNext`; never self-recorded by
+  the script (DS-004).
 - No cadence-specific structure is ever STORED — the outcomes above are
   derived per evaluation from ordinary tickets, comments and artifacts;
   the store holds no pending-release marker and no evaluated flag
@@ -346,8 +367,9 @@ denial (no evaluation contract exists outside C2/C3).
    UNLOCKED, recorded twice (W-1 steps 4–5).
 3. The owner gives the explicit go in chat or person — the release
    decision (R5; one of the owner's roles, T-036).
-4. C3 invokes C4 (E3) between passes: quiet tree, release branch — C4's
-   own guards enforce everything else ([SYS §4.2]: the flow adds no
+4. C3 invokes C4 (E3) between passes: quiet tree, release branch, the
+   version passed explicitly (`-ReleaseVersion <X.Y.Z>`, mandatory) —
+   C4's own guards enforce everything else ([SYS §4.2]: the flow adds no
    validation of its own).
 5. C4 runs the D-002 sequence on the repo tree (E5): set-version → quality
    gate (a failure reverts the bump, aborts pre-commit) → "Release vX.Y.Z"
@@ -420,7 +442,7 @@ PENDING, both polarities proven live, T-094 ITS-003/ITS-005).
 | C4 guard `Die` (repository, wrapper, format, tag-exists, branch, dirty tree, freshness) | abort before harm; C3 records the failure on the instance (N4); retry at the next evaluation or go |
 | Quality-gate failure during D-002 | version bump reverted, abort before any commit; failure recorded; nothing half-released (N4) |
 | Push failure | honest local-only state (tag + commits local); recorded; `-Push` retries at the next go (N4) |
-| A version invented outside the stripped `-SNAPSHOT` | unrepresentable in `executeCut` (DS-003); C4's format guard is the second wall — any suffixed version Dies |
+| A version that is not an explicit plain `X.Y.Z` (invented, suffixed or otherwise) | rejected at the contract surface — `executeCut` takes `version: X.Y.Z` and derives nothing (DS-003); C4's format guard is the second wall — any suffixed version Dies |
 | A cut attempted without the go | no contract path exists (DS-003); a violation would be visible in the history audit trail (AD-006) |
 | Workers writing during a cut | structurally serialized — C4's dirty-tree guard cannot pass while the tree is dirty (N3) |
 | A machine identity writing the owner set | process violation visible in history (AD-006); the oracle's machine rule keeps such writes out of the evidence |
@@ -436,7 +458,7 @@ realizes it (T-121 AC-1's "workflows consistent with edges E1..E9"):
 |---|---|
 | E1 C2 → C1 | C2 `evaluateCompletedWaves` (§2 C2): the query reads (`task_list`, `task_get`) + the two write kinds (digest line, instance comment) — nothing else |
 | E2 C3 → C1 | C3 fallback evaluation, `reRecordOwnerSpeech`, `recordCut`, `recordCutFailure` (§2 C3) |
-| E3 C3 → C4 | C3 `executeCut` — preconditions go / between-passes / derived version; the exit result flows back over E2 |
+| E3 C3 → C4 | C3 `executeCut` — preconditions go / between-passes / explicit `X.Y.Z` via mandatory `-ReleaseVersion`; the exit result flows back over E2 |
 | E4 owner → C4 | outside the machine contracts — the principal's own act (the worked example cut v0.2.0 from the acceptance session) |
 | E5 C4 → repo tree | the script's own D-002 sequence — full pass-through (§2 C4) |
 | E6 C6 → C1 | engine verdicts (done events, verdict comments); the instance's normal close after a cut (W-3 step 7) |

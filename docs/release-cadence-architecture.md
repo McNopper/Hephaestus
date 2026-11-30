@@ -152,7 +152,7 @@ if listed here.**
 |---|---|---|---|
 | E1 | C2 → C1 | Read: `task_list(sprint=<record id>)`, `task_get` (the instance + every member), scan `comments` + `artifacts` `by` fields. Write: `task_add_comment` (the outcome on the instance) + the digest line carried by the record close (U-061). Nothing else — no claim, no status change, no `task_set_blocked`, no spawn. | [SYS §3.4; §4.1; N1, N2] |
 | E2 | C3 → C1 | The same query as fallback evaluation + outcome comment + chat announcement (H7); owner-speech re-recording (`owner-directive` comments quoting the owner's words); cut recording (git artifact + acceptance comment); script-failure comments (N4's executor half). | [SYS §3.2; §4.1; §4.2; N4] |
-| E3 | C3 → C4 | `release.ps1` invocation — preconditions: the owner's explicit go (the release decision, R5), between passes (quiet tree), version = the current `-SNAPSHOT` stripped (the script's format guard rejects everything else); `-Push` only on the explicit go. The exit result flows back to C3, which records it over E2. | [SYS §4.2; N3] |
+| E3 | C3 → C4 | `release.ps1` invocation — preconditions: the owner's explicit go (the release decision, R5), between passes (quiet tree), version = an explicit plain `X.Y.Z` passed as the mandatory `-ReleaseVersion` argument (the script's format guard rejects any suffixed value); `-Push` only on the explicit go. The exit result flows back to C3, which records it over E2. | [SYS §4.2; N3] |
 | E4 | owner → C4 | The owner may run the script personally (the owner can do anything; the worked example cut v0.2.0 from the acceptance session). | [SYS §4.2] |
 | E5 | C4 → repo tree | The D-002 mutation: set-version → quality gate → "Release vX.Y.Z" commit + annotated tag → optional `-Push` — that is where the default run ends (the reactor stays at the release version); the next `-SNAPSHOT` bump is a separate on-demand motion behind `-BumpNext` (owner directive 2026-11-27: the bump happens on demand) — each step under the script's own guards; every `Die` aborts, the gate failure reverting pre-commit. | [SYS §4.2; N4] |
 | E6 | C6 → C1 | Engine verdict: reads + `done` for the wave's tickets; after a cut, the instance's own normal engine-verdict close (the [REC] lifecycle untouched). | [SYS §2 row 4; §4.2; N6; REC G3] |
@@ -184,8 +184,9 @@ rules, not conventions):
   cut [N6; T-039; SYS §2 row 4].
 - **C3 → C4 without the go**: E3's precondition is the owner's explicit
   go; without it there is no invocation and no version invention (the
-  current `-SNAPSHOT` stripped is the only legal argument) [R5; SYS
-  §4.2].
+  argument is an explicit plain `X.Y.Z` via the mandatory
+  `-ReleaseVersion`; the format guard rejects every suffixed value) [R5;
+  SYS §4.2].
 - **PM / housekeeping → evaluation**: no routine PM role exists in this
   flow; a housekeeping pass must not re-evaluate or re-record cadence
   outcomes [SYS §2, the PM note].
@@ -225,9 +226,13 @@ substrate or knowledge, and the one execution edge is human-gated.
   build wrapper, X.Y.Z format — rejects any suffixed version, tag-exists,
   branch, dirty tree, fetch freshness) and the five-step D-002 sequence;
   every failure is a `Die` that aborts, the gate failure reverting the
-  version bump before any commit. Live anchors (T-094 ITS-004): the
-  reactor version is `0.2.1-SNAPSHOT`, so the next legal cut is `v0.2.1`
-  (then `0.2.2-SNAPSHOT`); tags `v0.1.10`, `v0.1.11`, `v0.2.0` exist.
+  version bump before any commit. Live anchors: T-094 ITS-004 recorded
+  `0.2.1-SNAPSHOT` → `v0.2.1` as then live; as of 2026-11-30 the reactor
+  reads plain `1.0.0` (nothing to strip) and tags `v0.1.10` … `v1.0.0`
+  exist. Whatever `-SNAPSHOT` state the reactor is in (the bump is
+  on-demand, `-BumpNext`), the version is passed explicitly — the
+  mandatory `-ReleaseVersion`, plain X.Y.Z (the reactor version is the
+  obvious choice, but the script requires the argument).
 - **C5 `knowledge`** — the documents themselves; they are the carriage of
   rule change ([DSG §6]: change once, every actor inherits).
 - **C6 `verdict`** — SKILL.md tick step 3 (the reviewer subagent, the

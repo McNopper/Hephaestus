@@ -52,11 +52,17 @@ rebuilt (evidence and per-vendor verdicts:
 outright in U-110; what is left of the worktree layer is the git-CLI `WorktreeManager`
 (only tests call it) and the client's `listWorktrees`/`createWorktree`/`refreshWorktrees` verbs (the service's `/worktree` API).
 
-## Release definition — the initial release
+## Release definition
 
-The first coherent release of the post-pipeline harness. Version number is
-set on the release commit per D-002 (script: T-030). The release is cut
-when all of the following hold:
+The release contract of the post-pipeline harness. Version number is
+set on the release commit per D-002 (script: T-030); the script takes
+an **explicit plain `X.Y.Z`** via its mandatory `-ReleaseVersion`
+(the format guard rejects suffixed values; the bump to the next
+version is a separate on-demand motion behind `-BumpNext` - doctrine:
+`docs/release-cadence-architecture.md`, restated T-263 2026-11-30).
+`v1.0.0` was cut under these conditions on 2026-11-27; the same nine
+gate every later cut (next: the patch cut of 2026-11-30). The release
+is cut when all of the following hold:
 
 1. **Store at steady state** — the working set carries open tickets only;
    done work flows to `_archive/` via the chain-safe `task_archive_done`
@@ -79,8 +85,9 @@ when all of the following hold:
    (owner at the keyboard).
 7. **Arc closed** — U-111's engine verdict lands; the pipeline's acceptance
    chain (AE-6) is the release's process evidence.
-8. **Cut** - `eclipse/releng/release.ps1` (the v0.1.10 path), tag, bump to
-   the next `-SNAPSHOT`.
+8. **Cut** - `eclipse/releng/release.ps1 -ReleaseVersion <X.Y.Z>` (explicit
+   argument, mandatory; format guard rejects suffixed versions) - the script
+   runs the full gate, tags, and bumps on demand (`-BumpNext`).
 9. **Deploy** - `eclipse/deploy-dev.ps1` with Eclipse closed, immediately
    after the cut (owner directive 2026-11-17: "this is the reason why i
    asked before we make a release" - a release is not delivered until the
@@ -98,10 +105,10 @@ when all of the following hold:
 | T-008 | ✅ done: build perf phase 2 - hybrid test lane + coverage manifest (plain-surefire lane + coverage-manifest gate; accepted 2026-11-23 - no deferral to record) |
 | T-027 | ✅ resolved: CI runs `verify.yml` on push (owner directive 2026-11-14, `61b9434`) |
 | T-177 | ✅ done: build guard - concurrent-build cap + commit-headroom floor in `build.ps1` (owner directive 2026-11-17, landed so the gate and the cut can run without starving the machine) |
-| - | store steady state (condition 1): `_archive/` holds the 4 chain-traversed nodes kept by the owner-directed purge of 200 archive entries (A-001, U-075, W-001, W-008; `6248c00`) plus the first chain-safe `task_archive_done` sweep of 2026-11-26 (T-217, `55fac09`: done work archived, `chain-needed` nodes skipped). The condition is judged against the store itself - a `task_archive_done` / `task_doctor` run and a `task_list` read of the working set - never against a count written in this file: the earlier "sweep still owed for the 185 done tickets" wording was obsolete the same morning it was written |
+| - | store steady state (condition 1): `_archive/` holds the 4 chain-traversed nodes kept by the owner-directed purge of 200 archive entries (A-001, U-075, W-001, W-008; `6248c00`) plus the first chain-safe `task_archive_done` sweep of 2026-11-26 (T-217, `55fac09`: done work archived, `chain-needed` nodes skipped) and the second sweep of 2026-11-30 for the patch cut (6 archived: T-259/260/265/266/267/270; 46 `chain-needed` holds quoted in full on T-217; doctor `ok:true` both projects). The condition is judged against the store itself - a `task_archive_done` / `task_doctor` run and a `task_list` read of the working set - never against a count written in this file: the earlier "sweep still owed for the 185 done tickets" wording was obsolete the same morning it was written |
 | U-110 / U-111 | ✅ the stage-pipeline arc closed: engine verdicts landed (U-111 done) |
 | T-002 | the owner's live Eclipse verification pass (recurring, T-039 - non-blocking pattern) |
-| - | release cut via `eclipse/releng/release.ps1` (**human-only edge**, DENY-5: no machine actor runs it; owner runs e.g. `eclipse\releng\release.ps1 -ReleaseVersion 0.4.1` once the quality gate below is green on a clean tree) - then **deploy** via `eclipse/deploy-dev.ps1` (definition step 9, owner directive 2026-11-17) |
+| - | release cut via `eclipse/releng/release.ps1 -ReleaseVersion <X.Y.Z>` (**human-only edge**, DENY-5: no machine actor runs it; the owner's explicit in-chat authorization is the go - v1.0.0 cut 2026-11-27, the patch cut 2026-11-30 - once the quality gate below is green on a clean tree) - then **deploy** via `eclipse/deploy-dev.ps1` (definition step 9, owner directive 2026-11-17) |
 
 ## Post-release backlog (adopt-and-govern)
 

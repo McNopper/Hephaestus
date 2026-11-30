@@ -230,17 +230,27 @@ go" (14–15). Matches cadence §4.2's sequence claim element for element,
 including the executor rule (kickoff assistant on the owner's explicit
 go; the ticker never runs it).
 
-**Version = current `-SNAPSHOT` stripped.** The script's format guard
-rejects suffixed versions, so the caller MUST pass the stripped number —
-the flow's "never invented in chat" is backed by the script refusing
-anything else. Live at the 2026-11-15 run: `eclipse/pom.xml` reactor version was
-`0.2.1-SNAPSHOT` (line 9) → stripped = 0.2.1; existing tags were
-v0.1.10 / v0.1.11 / v0.2.0, so v0.2.1 did not exist and the next legal
-cut was `v0.2.1` → `0.2.2-SNAPSHOT` (script lines 58-59 increment the
-patch). Consistent end to end. (Today, re-verified 2026-11-26: the reactor
-reads `0.4.7-SNAPSHOT` at line 9, tags run v0.1.10…v0.4.6, and the same
-script lines still increment the patch - the rule, not the numbers, is
-what the criterion pins.)
+**Version = an explicit plain `X.Y.Z` — mandatory `-ReleaseVersion`.**
+The caller passes the number (the reactor version is the obvious choice,
+but the SCRIPT requires the argument), and the script's format guard
+rejects any suffixed value — the flow's "never invented in chat" is
+backed by the script refusing anything else; no derivation exists
+anywhere in the contract (DS-003). T-094's dated observation (2026-11-15
+morning): `eclipse/pom.xml` reactor version was `0.2.1-SNAPSHOT` (line 9)
+and tags ran through `v0.2.0`, so the next cut WOULD HAVE BEEN `v0.2.1` —
+but that run parked the release without ever invoking the script (ITS-003:
+"release parked, NOT cut"); no `v0.2.1` tag was ever cut (nor any
+`Release v0.2.1` / `Prepare 0.2.2-SNAPSHOT` commit). The day's actual cut
+passed the number EXPLICITLY: `caf09df` "Release v0.3.0" (parent pom
+`0.2.1-SNAPSHOT`) + `aed8761` "Prepare 0.3.1-SNAPSHOT" — `0.3.0` matches
+neither the reactor's `-SNAPSHOT`-free number (`0.2.1`) nor its patch
+increment (`0.2.2`), so only the mandatory `-ReleaseVersion` argument
+explains it: the live proof of the explicit-argument doctrine (the bump
+ran inline in that same motion; it is a separate on-demand motion behind
+`-BumpNext` since owner directive 2026-11-27). Consistent end to end.
+(Re-verified 2026-11-30: the reactor reads plain `1.0.0` at line 9, tags
+run v0.1.10…v1.0.0, and the rule, not the numbers, is what the criterion
+pins.)
 
 **Parked path — the Board-visible surface.** The open acceptance instance
 mechanism exists: the sibling flow mints it (§5.1 STEP 6 EXTENSION step 3:

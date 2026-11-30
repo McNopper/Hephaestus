@@ -239,17 +239,21 @@ evidence chain ("the open instance + the digest line; nothing new created
 on the park path") is exactly [SYS §4.3]'s two recording places.
 
 **Live-anchor observation (recorded, non-blocking):** the subject doc's C4
-anchor cites T-094 ITS-004's live state — "the reactor version is
+anchor cited T-094 ITS-004's live state — "the reactor version is
 `0.2.1-SNAPSHOT`, so the next legal cut is `v0.2.1` …; tags `v0.1.10`,
-`v0.1.11`, `v0.2.0` exist". At HEAD the reactor pom reads
-`0.3.1-SNAPSHOT` and tag `v0.3.0` exists — a later wave cut v0.3.0 since.
-The cite is time-anchored live evidence (named as T-094's observation, and
+`v0.1.11`, `v0.2.0` exist". As of 2026-11-30 the reactor pom reads plain
+`1.0.0` and tags `v0.1.10` … `v1.0.0` exist (`v0.2.1` was never cut; the
+arc went `v0.3.0` … `v1.0.0` after that morning observation). The cite is
+time-anchored live evidence (named as T-094's observation, and
 T-094's tests doc records exactly that state), not a structural claim; C4's
-structural content (version = current `-SNAPSHOT` stripped, guards reject
-suffixed versions, self-guarding `Die` paths) is unaffected — and the
-`v0.3.0` tag is itself fresh live corroboration that Path A converged a
-second time (N5). The refresh of that one sentence belongs to the doc's
-own lane at its next revision, not to this pair.
+structural content (version = an explicit plain `X.Y.Z` passed as the
+mandatory `-ReleaseVersion`, the format guard rejects every suffixed
+value, self-guarding `Die` paths) is unaffected — and the
+`v0.3.0` tag is still live corroboration that Path A converged a
+second time (N5). The subject doc's live-anchor passage has already been
+restated in T-263's lane (that state is recorded as then-live next to
+today's), so no further refresh is owed to the doc's own lane by this
+pair.
 
 ### LT-008 — N1–N6 and R1–R7 mapped — **PASS**
 
