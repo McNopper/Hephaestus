@@ -92,8 +92,10 @@ the store root, so a subtree store never sweeps the host repo's own WIP into a
 store commit, and a dedicated store repo commits its whole tree. One caveat on
 the dedicated layout: the repo-root-dependent check (`task_doctor`'s file/path
 artifact resolution) resolves only when the root is `<repo>/.harness/tasks` or
-the legacy `<repo>/.opencode/tasks` — any other root makes it skip rather than
-guess against an accidental parent (`TaskStore.repoRootOrNull`).
+the legacy `<repo>/.opencode/tasks` - any other root makes it skip rather than
+guess against an accidental parent (`TaskStore.repoRootOrNull`) - except a
+named-root ref (`../<root>/…`, T-271), whose base is the local registry and is
+resolved even there.
 
 Store actions beyond the `task_*` tools: `newProject` scaffolds one project (directory +
 `_meta.json` shape) and `resetProject` wipes one project's tickets (live + archived) -
@@ -105,8 +107,8 @@ longer store-level-only: `routeReviewDoubt` is dispatched through the
 
 ### Tool surface (`pm_*` → `task_*`)
 
-21 tools (T-032 consolidation; the stage-agent pair followed under U-104, the review-doubt
-route under T-220): `task_create`,
+22 tools (T-032 consolidation; the stage-agent pair followed under U-104, the review-doubt
+route under T-220, the durable-ref migration under T-271): `task_create`,
 `task_get`, `task_list` (returns the
 prioritized order for `status=ready`),
 `task_update`, `task_set_blocked`, `task_clear_blocked`, `task_route_review_doubt` (the
@@ -117,7 +119,9 @@ agent), `task_claim`, `task_release`,
 `task_add_comment`, `task_add_artifact`, `task_remove_artifact`, `task_todo`
 (`action=add/toggle/remove`), `task_board`,
 `task_archive_done`, `task_traceability`, `task_doctor`, `task_readiness`,
-`task_links` (the up/down/back link graph around a ticket). Served by the **`eclipse-build`
+`task_links` (the up/down/back link graph around a ticket), `task_migrate_refs` (the
+T-271 artifact-ref migration: rewrites the live pool's `file`/`path` refs into the durable form,
+idempotent and re-runnable - see Artifact kinds). Served by the **`eclipse-build`
 MCP endpoint** when the Eclipse harness runs (plus the C++ tool pack) and, for TUI-only
 sessions, by the stdio `tasks` pack — `eclipse/tasks-tools.ps1`, declared in `opencode.json`
 as the `tasks` MCP server (the retired `fleet-tools.ps1` launcher was removed with the fleet
@@ -191,6 +195,44 @@ pipeline with no upstream ticket at all - never re-dispatched.
 
 **Rule:** a worker records its artifact with `task_add_artifact` *before* moving the ticket
 to `in-review`, so the next agent needs no questions.
+
+**Ref forms (T-271 - a ref survives a checkout move).** Only `file`/`path` refs are filesystem
+paths, and they are stored relative to a NAMED base, never machine-absolute (T-264 finding F3:
+two layout moves broke ~300 absolute refs at once and forced a 94-file hand repoint, `84d472c`):
+
+| form | example | base | where the base is known |
+|---|---|---|---|
+| repo-relative | `.harness/trash/evidence` | the store's own repo | the store, by layout (`<repo>/.harness/tasks` → `TaskStore.repoRootOrNull`) |
+| named-root | `../MarkdownViewer/docs/system.md` | a root registered OUTSIDE the store | the LOCAL registry `~/.config/opencode/task-roots.json` (`name` → machine path; bootstrapped by `releng/init-local-task-roots.ps1`, overridable via `-Dopencode.taskRoots` / `OPENCODE_TASK_ROOTS`) |
+| absolute | `C:\Users\…\run.log` | itself | kept when the target is under no known root (machine-local one-offs) or when a pre-T-271 engine recorded it - it resolves exactly as stored |
+
+- **Write path:** `task_add_artifact` records the durable form itself (owning layer);
+  `git`/`url`/`doc` refs are never rewritten - AGENTS.md's kinds and the before-`in-review` rule
+  are unchanged, only the two path kinds get a portable spelling.
+- **Resolution:** a named-root ref resolves through the registry when the name is registered (the
+  registry is the AUTHORITY - a checkout moves by editing one line) and through the layout
+  convention (a sibling directory of that name) when it is not, so a fresh clone resolves without
+  configuration. A registered-but-gone target, or an unregistered name matching no sibling, is a
+  doctor row that NAMES the registry file and the base it looked under (`… does not resolve (root
+  'Ghost' not in <registry>; not under <repo>): …`). Plain refs keep the pre-T-271 skip when the
+  store layout gives no repo root; a named-root ref is checked even then (its base is the registry,
+  not the layout).
+- **History and comments stay append-only:** they keep the absolute path of the day forever (the
+  repoint deliberately never touched them) and `task_doctor` NEVER reads them - drift is judged on
+  the `artifacts` list only.
+- **Migration is an engine verb, never a hand sweep:** `task_migrate_refs(project[, dry_run])`
+  rewrites the LIVE pool's `file`/`path` refs into the durable form. Idempotent (a second run
+  rewrites nothing and writes no bytes), lossless (note/`by`/`ts` and the artifact count stand -
+  only the ref string of the two path kinds changes), history-silent (no history/comment line is
+  touched) and stamp-silent (no `updated_at`/`inputs_changed_at` moves, so claim order and
+  downstream readiness are unaffected - D-003 bookkeeping). It is also the HEAL for an absolute ref
+  a still-running pre-T-271 server records afterwards: re-run it. `_archive` is deliberately out of
+  scope - the doctor's artifact check walks the live pool, no consumer resolves archived refs, and
+  no verb mutates an archived ticket (T-240).
+- **Board artifact links keep resolving:** `ArtifactResolver` reads a repo-relative ref exactly as
+  before and still confines every ref to the repository subtree; a `../<root>/...` ref is therefore
+  refused with the same outside-the-repo message the old absolute cross-repo ref got (untrusted
+  refs never leave the repo), and in-repo artifacts open as before.
 
 ### Traceability pairing (`task_traceability`)
 

@@ -40,6 +40,18 @@ The release gate is `.\build.ps1 clean verify -Pquality`; the inner loop is
 verify workflow's checks before every push, so a green push is a green CI run
 (barring runner drift).
 
+**Gate-log capture — the log FILE must carry the information stream (T-273).**
+`build.ps1`'s own evidence lines (`[build]`, `[guard]`, `[manifest]`) are emitted
+with `Write-Host` — PowerShell's *information* stream, not stdout — so a plain
+`>` (or `2>&1`) redirect writes a gate log WITHOUT them: T-268's evidence log
+lost every `[manifest]`/`[guard]` line to a `>` redirect and the verdict survived
+only on the console (review 2026-11-30, which minted this rule). Capture a gate
+run for evidence with `.\build.ps1 verify *> gate.log` (or
+`*>&1 | Tee-Object gate.log`) so the `[manifest]` verdict lands IN the file you
+quote — the evidence is the log file, not the console. Neighbors already do:
+`releng/coverage-manifest-tests.ps1` captures its child-gate logs as
+`& $pwshExe -NoProfile -NonInteractive -File $gate *> $log`.
+
 ## The hybrid test lane — plain surefire vs tycho-surefire (T-008)
 
 Test bundles split by what they need at runtime:

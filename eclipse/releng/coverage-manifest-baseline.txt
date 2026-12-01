@@ -22,6 +22,8 @@ com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardColumnOrderTest#s
 com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardColumnOrderTest#setStageForwardIsAPlainStageUpdate|pass|-
 com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardColumnOrderTest#setStageToNullIsRefused|pass|-
 com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardColumnOrderTest#setStatusMovesTheTicketBetweenFlatColumns|pass|-
+com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardDragRefusalTest#statusDropFromPausedToReadyStillResumesThroughTheOpenDoor|pass|-
+com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardDragRefusalTest#statusDropOnAPausedCardSurfacesTheGuardRefusalInsteadOfMovingTheTicket|pass|-
 com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardModelPipelineTest#allTenStageColumnsAlwaysPresentInCanonicalOrder|pass|-
 com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardModelPipelineTest#blockedCountsAndPointsPerColumn|pass|-
 com.opencode.ide.board.tests|com.opencode.ide.board.model.BoardModelPipelineTest#blockedOnlyFiltersFlatColumnsToo|pass|-
@@ -451,6 +453,8 @@ com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.CurrentGoalTest#pickS
 com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.CurrentGoalTest#pickSkipsClosedAndIgnoresThemEvenWhenNewer|pass|-
 com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#aBlankObjectivePrintsTheUsage|pass|-
 com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#captureRecordsTheObjectiveVerbatimAsARequirementsTicket|pass|-
+com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#clearAfterResumeSplitsTheGoalThroughTheDoorTheRefusalNames|pass|-
+com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#clearOnAPausedGoalRefusesWithTheResumePathMessage|pass|-
 com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#clearWithOpenChildrenSplitsAndKeepsEveryBasisChainSatisfied|pass|-
 com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#clearWithoutOpenChildrenArchivesTheGoal|pass|-
 com.opencode.ide.chat.tests|com.opencode.ide.chat.internal.GoalIntakeTest#pauseParksTheGoalAndCountsOpenDescendants_resumePutsItBackToThePump|pass|-
@@ -1000,6 +1004,17 @@ com.opencode.ide.mcp.tests|com.opencode.ide.mcp.internal.McpServiceComponentTask
 com.opencode.ide.mcp.tests|com.opencode.ide.mcp.internal.McpServiceComponentTasksWiringTest#endpointServesTaskToolsAndWritesToConfiguredRoot|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArchiveReadinessTest#anArchivedUpstreamStillSatisfiesItsChildren|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArchiveReadinessTest#doneTicketsStayArchivableOnlyThroughTheChainSafeSweep|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#addArtifactKeepsAnAbsoluteRefUnderNoKnownRoot|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#addArtifactRecordsANamedRootRefForARegisteredRoot|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#addArtifactRecordsARepoRelativeRefForATargetInsideTheRepo|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#doctorNeverReadsHistoryOrCommentLines|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#doctorRefusesANamedRootRefNoOneRegistered|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#doctorRefusesARegisteredRootRefWhoseTargetIsGone|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#doctorResolvesANamedRootRefByTheLayoutConventionWhenNoRegistryExists|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#doctorStillReportsAMissingPlainRelativeRefWithItsPreT271Message|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#migrationIsIdempotentASecondRunChangesNoBytes|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#migrationRewritesOnlyPathRefsAndNeverTouchesHistoryOrComments|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.ArtifactRefDurabilityTest#nonPathKindsAreNeverRewritten|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.AutoResumeTest#completingTheBasisAsDoneResumesThePausedChild|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.AutoResumeTest#completingTheBasisAsNotImplementedResumesThePausedChild|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.BasisPairingGateTest#aStageWriteCannotBirthThePairingThroughTheOtherField|pass|-
@@ -1147,8 +1162,10 @@ com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#notImplem
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#notImplementedTicketWithASatisfiedBasisIsNotApplicable|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#notImplementedTicketWithAnOpenBasisIsNotApplicable|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#notImplementedTicketWithoutFlowHistoryIsNotApplicable|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#pausedChildOfAnInReviewBasisReadsWaitUpstreamNotReady|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#realStoreDivisionProducesAReadyChild|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#rerunAfterTheBasisChangedIsReadyAgain|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageReadinessTest#thePausedStateFilterOutranksEveryBasisStateAndLiftsOnResume|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageToolsEdgeTest#createWithBogusStageIsAnInvalidErrorResult|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageToolsEdgeTest#updateWithBogusStageIsAnInvalidErrorResult|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.StageToolsEdgeTest#updateWithNullStageIsRefusedThroughTools|pass|-
@@ -1260,6 +1277,7 @@ com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#routeR
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskArchiveDoneSweepsAndReportsThroughTheMcpSurface|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskCreateRefusesTheRightLegPairingAtTheToolSurface|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskGetNamesTheArchiveForAnArchivedIdWhileAMissingIdKeepsThePlainNotFound|pass|-
+com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskMigrateRefsRewritesAbsoluteRefsThroughTools|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskUpdateAdvertisesBasisAsTheCorrectionVerb|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#taskUpdateBasisAttachesThePartnerRefusesTheWrongOneAndClears|pass|-
 com.opencode.ide.tasks.tests|com.opencode.ide.tasks.TaskToolsDispatchTest#todoOpsThroughTools|pass|-

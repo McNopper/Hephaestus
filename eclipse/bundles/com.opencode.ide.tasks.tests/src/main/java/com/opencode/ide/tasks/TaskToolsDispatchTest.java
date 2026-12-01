@@ -22,7 +22,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 /**
- * MCP-surface checks over the dispatcher: the 21 task_* tools are advertised with input schemas,
+ * MCP-surface checks over the dispatcher: the 22 task_* tools are advertised with input schemas,
  * results are pretty JSON with the pm field names, a claim takes the born-ready queue, domain
  * errors are isError text results (not protocol errors) and missing parameters map to JSON-RPC
  * -32602.
@@ -51,7 +51,8 @@ public class TaskToolsDispatchTest {
           "task_archive_done",
           "task_traceability",
           "task_readiness",
-          "task_doctor");
+          "task_doctor",
+          "task_migrate_refs");
 
   @Rule public TemporaryFolder tmp = new TemporaryFolder();
 
@@ -157,7 +158,7 @@ public class TaskToolsDispatchTest {
                 dispatcher.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
             .getAsJsonObject();
     JsonArray tools = response.getAsJsonObject("result").getAsJsonArray("tools");
-    assertEquals(21, tools.size());
+    assertEquals(22, tools.size());
     for (int i = 0; i < tools.size(); i++) {
       JsonObject tool = tools.get(i).getAsJsonObject();
       assertEquals(EXPECTED_TOOLS.get(i), tool.get("name").getAsString());
@@ -489,6 +490,54 @@ public class TaskToolsDispatchTest {
     assertFalse(doctor.get("ok").getAsBoolean());
     assertTrue(
         doctor.getAsJsonArray("inconsistencies").get(0).getAsString().contains("docs/missing.md"));
+  }
+
+  @Test
+  public void taskMigrateRefsRewritesAbsoluteRefsThroughTools() throws IOException {
+    // a store shaped like production (<repo>/.harness/tasks), so the verb can derive the repo root
+    Path repo = tmp.newFolder("repoForMigrate").toPath();
+    McpDispatcher inRepo =
+        new McpDispatcher(new TaskToolProvider(repo.resolve(".harness").resolve("tasks")));
+    callOk(inRepo, "task_create", "{\"project\":\"p\",\"title\":\"a\"}");
+    Files.createDirectories(repo.resolve("docs"));
+    Files.writeString(repo.resolve("docs").resolve("real.md"), "# real\n");
+    callOk(
+        inRepo,
+        "task_add_artifact",
+        "{\"project\":\"p\",\"ticket_id\":\"T-001\",\"kind\":\"file\",\"ref\":\"docs/real.md\"}");
+
+    // simulate the OLD engine's write (the live server keeps recording absolute refs until it
+    // restarts): the ref string in the file becomes machine-absolute again, in the artifacts AND
+    // in the append-only history line
+    Path file = repo.resolve(".harness").resolve("tasks").resolve("p").resolve("T-001.md");
+    String absolute = repo.resolve("docs").resolve("real.md").toString().replace("\\", "\\\\");
+    String withAbsolute = Files.readString(file).replace("docs/real.md", absolute);
+    Files.writeString(file, withAbsolute);
+
+    // dry run: reported, nothing written
+    JsonObject dry = callOk(inRepo, "task_migrate_refs", "{\"project\":\"p\",\"dry_run\":true}");
+    assertTrue(dry.get("dry_run").getAsBoolean());
+    assertEquals(1, dry.get("artifacts_rewritten").getAsInt());
+    assertEquals("dry run leaves the file alone", withAbsolute, Files.readString(file));
+
+    // the heal: the artifact ref becomes durable again, the history line keeps the old absolute
+    // path (append-only), and the doctor is green after
+    JsonObject run = callOk(inRepo, "task_migrate_refs", "{\"project\":\"p\"}");
+    assertEquals(1, run.get("artifacts_rewritten").getAsInt());
+    String healed = Files.readString(file);
+    assertFalse("the artifact ref is durable now", healed.contains("\"ref\":\"" + absolute + "\""));
+    assertTrue(healed.contains("\"ref\":\"docs/real.md\""));
+    assertTrue(
+        "the history line keeps the absolute path of the day",
+        healed.contains("\"action\":\"artifact:file:" + absolute + "\""));
+    JsonObject doctor = callOk(inRepo, "task_doctor", "{\"project\":\"p\"}");
+    assertTrue(doctor.get("ok").getAsBoolean());
+
+    // re-run after the old server's next absolute write: same verb, heals again (idempotent)
+    Files.writeString(file, withAbsolute);
+    JsonObject again = callOk(inRepo, "task_migrate_refs", "{\"project\":\"p\"}");
+    assertEquals(1, again.get("artifacts_rewritten").getAsInt());
+    assertEquals(healed, Files.readString(file));
   }
 
   @Test

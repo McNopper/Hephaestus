@@ -33,30 +33,44 @@ try {
             Install-Module PSScriptAnalyzer -Scope CurrentUser -Force -Confirm:$false -AllowClobber
         }
     }
-    # T-260: Invoke-ScriptAnalyzer cannot exclude paths at all (-Path is one
-    # non-pipeline string, there is no -Exclude parameter, and the settings
-    # file has no ExcludePath), so `-Recurse` from the repo root walks the
-    # reactor's churn zones (eclipse/**/target/, npm's node_modules/.bin/*.ps1)
-    # and dies mid-run with 'Unable to find the specified file' - exit 1 with
-    # NO findings, a false-red gate. Bound the recursion ourselves: enumerate
-    # the script file set explicitly and skip exactly the gitignored build
-    # outputs (.markdownlint-cli2.yaml already ignores target, node_modules,
-    # cpp/build-* for the markdown lane; .gitignore adds __pycache__, .venv,
-    # mcp/graphics/data). Excluded paths never reach the analyzer, so build
-    # writes/deletes cannot change the result; every real source file is
-    # analyzed once, same rules/settings as before - only the file set is
-    # bounded.
+    # T-260 -> T-277: the script file set comes from GIT, never from a
+    # directory walk. T-260 first: Invoke-ScriptAnalyzer cannot exclude paths
+    # at all (-Path is one non-pipeline string, no -Exclude parameter, no
+    # ExcludePath in the settings), so -Recurse from the repo root died
+    # mid-run on the reactor's churn zones - exit 1 with NO findings, a
+    # false-red gate; the bounded Get-ChildItem walk replaced it, but a walk
+    # lints whatever the working tree carries: gitignored scratch
+    # (.harness/trash evidence scripts) and any lane's untracked .ps1, so one
+    # lane's scratch failed everyone's pre-push gate (T-277: exit 1 on
+    # T-271's two evidence scripts, six git-unknown files scanned next to
+    # the 20 tracked ones). `git ls-files` scopes the scan to what git knows:
+    # exactly the set verify.yml lints on its clean clone, so local pre-push
+    # and CI agree by construction; untracked/ignored scratch never reaches
+    # the analyzer, in ANY directory (a trash-only exclusion would fix the
+    # instance and leave the class). Tracked files keep the same settings and
+    # the same path exclusions as before - only the set is scoped.
+    $scriptRels = @(git ls-files -- '*.ps1' '*.psm1' '*.psd1')
+    if ($LASTEXITCODE -ne 0 -or $scriptRels.Count -eq 0) {
+        # fail closed: without the enumeration there is no lint - an empty or
+        # failed `git ls-files` must not turn the gate into a silent pass.
+        Write-Error "git ls-files failed (exit $LASTEXITCODE, $($scriptRels.Count) paths): cannot enumerate the tracked script set"
+        exit 1
+    }
     $excludeRe = '(^|\\)(target|node_modules|__pycache__|\.venv|\.git)\\'
-    # -ErrorAction SilentlyContinue on the walk: an output dir deleted
-    # mid-enumeration is the very race being fixed; its entries are excluded
-    # anyway, so dropping the walk error is safe (source files are the output).
-    $scriptFiles = @(Get-ChildItem -Path $repo -Recurse -File -Include *.ps1, *.psm1, *.psd1 -ErrorAction SilentlyContinue |
-        Where-Object {
-            $rel = $_.FullName.Substring($repo.Length + 1)
-            ($rel -notmatch $excludeRe) -and
-            ($rel -notmatch '^cpp\\build[^\\]*\\') -and
-            ($rel -notmatch '^mcp\\graphics\\data\\')
-        } | Sort-Object FullName)
+    # Exclusions still apply to tracked paths (a force-added build-output
+    # script stays out, as before); Test-Path covers a script deleted from
+    # the worktree but still in the index - the T-260 deletion race class.
+    # (the foreach must be wrapped in @(...) before the pipe: a foreach
+    # STATEMENT cannot be a pipeline element - caught by the T-277 teeth run.)
+    $scriptFiles = @(foreach ($relPath in $scriptRels) {
+            $rel = $relPath -replace '/', '\'
+            if (($rel -notmatch $excludeRe) -and
+                ($rel -notmatch '^cpp\\build[^\\]*\\') -and
+                ($rel -notmatch '^mcp\\graphics\\data\\')) {
+                $full = Join-Path $repo $rel
+                if (Test-Path -LiteralPath $full) { Get-Item -LiteralPath $full }
+            }
+        }) | Sort-Object FullName
     $findings = @(foreach ($file in $scriptFiles) { Invoke-ScriptAnalyzer -Path $file.FullName -Settings $settings })
     if ($findings.Count -gt 0) {
         $findings | Format-Table Severity, RuleName, ScriptName, Line -AutoSize | Out-String | Write-Output

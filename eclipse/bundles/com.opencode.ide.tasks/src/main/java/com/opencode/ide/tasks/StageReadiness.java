@@ -18,19 +18,21 @@ import java.util.Map;
  * (child &rarr; the upstream work product whose completion spawned it). A ticket with a {@code
  * basis} waits on exactly its basis ticket: WAIT_UPSTREAM until the basis is done/in-review AND
  * carries a recorded artifact (U-081 - a label proves nothing), STALE when the basis changed after
- * the ticket ran (the ASPICE consistency check), READY otherwise, NOT_APPLICABLE when done.
+ * the ticket ran (the ASPICE consistency check), READY otherwise, NOT_APPLICABLE when done. A
+ * PAUSED ticket reads WAIT_UPSTREAM before any of that (T-274 - the state filter comes first:
+ * paused is never claimable, so it never reads READY).
  *
  * <p>Owner model 2026-11-19: the epic field is REMOVED - readiness walks basis chains. A ticket
  * without a basis resolves through its own gated flow history ("advanced to X", "stage N passed:
  * ...") only; there is no second chain.
  *
  * <p>Precedence, first match wins (pinned by tests): NOT_APPLICABLE (no/invalid stage) &gt; BLOCKED
- * &gt; RUNNING (in-progress/in-review) &gt; WAIT_UPSTREAM &gt; STALE &gt; READY. BLOCKED outranks
- * RUNNING because a blocked ticket has no live work on it - a stale blocked claim must read as
- * failed, never as running. A ticket already {@code done} with unchanged inputs falls through to
- * NOT_APPLICABLE (READY would re-dispatch finished work); {@code not-implemented} (also a done
- * state, owner model 2026-11-20) short-circuits to NOT_APPLICABLE on EVERY path - a terminal
- * done-state ticket is never dispatchable (AGENTS.md H6).
+ * &gt; RUNNING (in-progress/in-review) &gt; WAIT_UPSTREAM (PAUSED short-circuits here, T-274) &gt;
+ * STALE &gt; READY. BLOCKED outranks RUNNING because a blocked ticket has no live work on it - a
+ * stale blocked claim must read as failed, never as running. A ticket already {@code done} with
+ * unchanged inputs falls through to NOT_APPLICABLE (READY would re-dispatch finished work); {@code
+ * not-implemented} (also a done state, owner model 2026-11-20) short-circuits to NOT_APPLICABLE on
+ * EVERY path - a terminal done-state ticket is never dispatchable (AGENTS.md H6).
  */
 public final class StageReadiness {
 
@@ -174,6 +176,19 @@ public final class StageReadiness {
     if ("in-review".equals(t.status)) {
       return new Readiness(Kind.RUNNING, "stage '" + t.stage + "' work is in-review");
     }
+    // T-274: PAUSED short-circuits to WAIT_UPSTREAM BEFORE any basis read - the state filter
+    // comes first: paused is never claimable (only the resume path moves it, T-268), so a
+    // paused ticket must never read READY and waste a spawn. The dispatch-layer acceptance of
+    // an in-review+artifact basis (ofBasis, the T-269 two-layer split) speaks for CLAIMABLE
+    // tickets only; whatever the basis state, the resume (pump on completion, /goal resume,
+    // the explicit resume) is what lifts this row.
+    if ("paused".equals(t.status)) {
+      return new Readiness(
+          Kind.WAIT_UPSTREAM,
+          "stage '"
+              + t.stage
+              + "' is paused (dependency wait; only the resume path moves it to ready)");
+    }
     // U-110: the derivation edge - a ticket with a basis waits on exactly its basis ticket;
     // basis-less tickets fall through to their own flow history (epic removed 2026-11-19).
     if (t.basis != null) {
@@ -248,9 +263,13 @@ public final class StageReadiness {
   }
 
   /**
-   * The U-110 basis verdict: the ticket waits on exactly its basis ticket - WAIT_UPSTREAM until the
-   * basis is done/in-review AND carries a recorded artifact (U-081), STALE when the basis changed
-   * after the ticket ran, READY otherwise, NOT_APPLICABLE when done.
+   * The U-110 basis verdict - the DISPATCH layer of the two-layer split (T-269; stated here and in
+   * AGENTS.md's states block per T-274): the ticket waits on exactly its basis ticket -
+   * WAIT_UPSTREAM until the basis is done/in-review AND carries a recorded artifact (U-081), STALE
+   * when the basis changed after the ticket ran, READY otherwise, NOT_APPLICABLE when done.
+   * 'in-review' here is dispatch-ready, not basis-done: only a CLAIMABLE ticket reaches this
+   * verdict - a PAUSED ticket reads WAIT_UPSTREAM before it (T-274's state filter), and birth's
+   * status layer is the one that judges the basis's terminal verdict (T-269).
    */
   private static Readiness ofBasis(Task t, List<Task> tickets) {
     Task basis = find(t.basis, tickets);

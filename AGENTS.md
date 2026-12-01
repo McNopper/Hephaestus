@@ -210,7 +210,7 @@ blocked = a STATE (status:blocked + resume_to:str + blocker:str) that PROPAGATES
    not-implemented or paused hop joins the chain with its pre-block state kept in
    resume_to (setBlocked's chain-walk loop has no terminal/paused check; pinned by
    ChainBlockTest's paused-hop pin)
-stage = immutable V-pipeline ownership (U-110): set at creation, never rewritten - the ticket's permanent stage. The pipeline FLOWS by links: completing an upstream ticket divides it into linked downstream tickets (basis = the completing ticket on the left leg, the horizontal definition partner on the right leg - a `test-*` child's basis is its `X`, never the dividing ticket; the chain to the requirement is the scope); task_readiness gates the children on their basis (WAIT_UPSTREAM until done, then READY)
+stage = immutable V-pipeline ownership (U-110): set at creation, never rewritten - the ticket's permanent stage. The pipeline FLOWS by links: completing an upstream ticket divides it into linked downstream tickets (basis = the completing ticket on the left leg, the horizontal definition partner on the right leg - a `test-*` child's basis is its `X`, never the dividing ticket; the chain to the requirement is the scope); task_readiness gates the children on their basis - two layers stated (T-269/T-274): a PAUSED child reads WAIT_UPSTREAM until the basis completes and the resume lands (the state filter comes first, whatever the basis state), READY after that; a CLAIMABLE ticket counts its basis dispatch-ready when done OR in-review WITH a recorded artifact (contracts.md -> Readiness verdict semantics + Concurrency contract)
 ```
 
 **The stage is encoded in the name (owner directive 2026-11-17, T-175).** A staged ticket's

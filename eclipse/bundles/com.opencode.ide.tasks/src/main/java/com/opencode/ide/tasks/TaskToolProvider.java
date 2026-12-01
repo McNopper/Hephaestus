@@ -320,6 +320,12 @@ public final class TaskToolProvider implements ToolProvider {
           o.addProperty("ok", arr.isEmpty());
           return json(o);
         }
+      case "task_migrate_refs":
+        {
+          Map<String, Object> out =
+              store.migrateArtifactRefs(reqStr(a, "project"), optBool(a, "dry_run", false));
+          return json(PRETTY.toJsonTree(out));
+        }
       default:
         return McpToolResult.error("unknown tool '" + name + "'");
     }
@@ -724,10 +730,25 @@ public final class TaskToolProvider implements ToolProvider {
             "Store self-check (lint): reports ticket files the store cannot parse (invisible to every "
                 + "other task_* read), inconsistent flag combinations per ticket (done but blocked, "
                 + "an unknown status outside the seven-state model) and file/path artifact refs that do not resolve "
-                + "under the repo root (glob/brace/prose-like refs are skipped, and so is the whole "
+                + "under their base - the repo root for repo-relative refs, the registered root for "
+                + "../<root>/... refs (glob/brace/prose-like refs are skipped, and so is the plain-ref "
                 + "check when the store root is not <repo>/.harness/tasks); ok=true when the store "
                 + "is consistent.",
             schema(new String[] {"project"}, obj -> obj.add("project", strP()))));
+    out.add(
+        new McpTool(
+            "task_migrate_refs",
+            "T-271: rewrite the LIVE pool's file/path artifact refs into their durable form "
+                + "(repo-relative inside the store's repo, ../<root>/... for a registered root) - "
+                + "idempotent and re-runnable, so it also heals an absolute ref an older engine "
+                + "records afterwards; history/comment lines, _archive and git/url/doc refs are "
+                + "never touched. dry_run reports the changes without writing.",
+            schema(
+                new String[] {"project"},
+                obj -> {
+                  obj.add("project", strP());
+                  obj.add("dry_run", boolP());
+                })));
     return List.copyOf(out);
   }
 

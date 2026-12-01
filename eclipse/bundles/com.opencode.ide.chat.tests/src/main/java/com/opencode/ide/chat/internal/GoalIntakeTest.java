@@ -128,6 +128,71 @@ public class GoalIntakeTest {
         "the goal leaves the live store", RuntimeException.class, () -> store.get("p", "T-001"));
   }
 
+  /**
+   * T-273 pin 1 (T-268's review follow-up a): the SURFACED refusal on {@code /goal clear} - new
+   * since T-268's paused-exit guard, previously unpinned. A PAUSED goal with open children takes
+   * the split close, whose last step is {@code store.update(project, goal.id, Map.of("status",
+   * "done"))} (GoalIntake.java:209); the guard refuses {@code paused -> done} with the resume-path
+   * message, so clear-on-paused now fails and the owner must {@code /goal resume} first (the
+   * controller renders the thrown message: ChatSessionController.java:1326-1328, "goal command
+   * failed: ..."). The no-children ARCHIVE leg is deliberately NOT this pin: {@code archive()}
+   * (TaskStore.java:1570-1596) moves no status, so no verdict door guards it - the refusal lives on
+   * the split close, which is exactly the leg T-268 observed (its evidence file, line :209).
+   */
+  @Test
+  public void clearOnAPausedGoalRefusesWithTheResumePathMessage() {
+    String goalId = GoalIntake.capture(store, "p", "Paused objective").goalId();
+    child(goalId, "system", "remaining step"); // open child -> clear takes the SPLIT path
+    GoalIntake.verb(store, "p", goalId, "pause");
+    assertEquals("the goal is parked", "paused", store.get("p", goalId).status);
+
+    RuntimeException refused =
+        assertThrows(
+            "clear on a paused goal must refuse (T-268's guard)",
+            RuntimeException.class,
+            () -> GoalIntake.verb(store, "p", goalId, "clear"));
+
+    assertTrue(
+        "names the exit it refused: " + refused.getMessage(),
+        refused.getMessage().contains("cannot exit paused status to 'done'"));
+    assertTrue(
+        "names the resume path: " + refused.getMessage(),
+        refused.getMessage().contains("only the resume path moves it"));
+    assertTrue(
+        "names the sanctioned transition: " + refused.getMessage(),
+        refused.getMessage().contains("paused -> ready"));
+    assertEquals("the refusal leaves the goal parked", "paused", store.get("p", goalId).status);
+  }
+
+  /**
+   * T-273 pin 1's second leg: the door the refusal names actually works - {@code /goal resume}
+   * makes the {@code paused -> ready} move (GoalIntake.java:135), and the very same clear that
+   * refused above then splits the goal as before (split close at :209 now runs from {@code ready}).
+   */
+  @Test
+  public void clearAfterResumeSplitsTheGoalThroughTheDoorTheRefusalNames() {
+    String objective = "Paused then resumed objective";
+    String goalId = GoalIntake.capture(store, "p", objective).goalId();
+    child(goalId, "system", "remaining step");
+    GoalIntake.verb(store, "p", goalId, "pause");
+    assertEquals("precondition: parked", "paused", store.get("p", goalId).status);
+
+    GoalIntake.Result resumed = GoalIntake.verb(store, "p", goalId, "resume");
+    assertTrue(resumed.notice(), resumed.notice().contains("resumed"));
+    assertEquals("the resume path's move", "ready", store.get("p", goalId).status);
+
+    GoalIntake.Result cleared = GoalIntake.verb(store, "p", goalId, "clear");
+    String continuation = cleared.goalId();
+    assertTrue(cleared.notice().contains("cleared by SPLIT -> " + continuation));
+    assertEquals(
+        "the split closes the original through the open door",
+        "done",
+        store.get("p", goalId).status);
+    assertTrue(
+        "the continuation carries the objective verbatim",
+        store.get("p", continuation).description.contains(objective));
+  }
+
   @Test
   public void clearWithOpenChildrenSplitsAndKeepsEveryBasisChainSatisfied() {
     String objective = "Half-done objective";

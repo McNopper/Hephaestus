@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -208,16 +209,35 @@ public final class TaskStore {
 
   private final Path root;
 
+  /** The local root registry backing the durable artifact-ref forms (T-271). */
+  private final TaskRoots roots;
+
   /**
    * @param root the store root; each project gets a subdirectory (created on demand).
    */
   public TaskStore(Path root) {
+    this(root, null);
+  }
+
+  /**
+   * @param root the store root
+   * @param registryFile the root registry to resolve named-root artifact refs against, or {@code
+   *     null} for the machine-local default ({@link TaskRoots#defaultRegistryFile()}) - tests
+   *     inject a fixture so they never depend on the machine's own registry
+   */
+  TaskStore(Path root, Path registryFile) {
     this.root = root;
+    this.roots = new TaskRoots(registryFile);
   }
 
   /** The configured store root. */
   public Path root() {
     return root;
+  }
+
+  /** The root registry this store resolves named-root artifact refs against. */
+  public TaskRoots roots() {
+    return roots;
   }
 
   // ------------------------------------------------------------------
@@ -1442,23 +1462,115 @@ public final class TaskStore {
         });
   }
 
-  /** Records an artifact (file/git/path/url/doc) on a task. */
+  /**
+   * Records an artifact (file/git/path/url/doc) on a task.
+   *
+   * <p>T-271 (the write path, owning layer): a {@code file}/{@code path} ref is recorded in its
+   * DURABLE form - repo-relative for a target inside the store's repository, {@code ../<root>} for
+   * a target under a registered root - so a checkout move or a clone keeps it valid instead of
+   * breaking a few hundred refs at once (T-264 finding F3). The history entry records what was
+   * stored, and history stays append-only from there. {@code git}/{@code url}/{@code doc} refs and
+   * path-shaped refs under no known root are stored exactly as the caller passed them.
+   */
   public Task addArtifact(
       String project, String id, String kind, String ref, String note, String by) {
     if (!ARTIFACT_KINDS.contains(kind)) {
       throw new Invalid(
           "kind must be one of ['doc', 'file', 'git', 'path', 'url'], got '" + kind + "'");
     }
+    String storedRef =
+        PATH_ARTIFACT_KINDS.contains(kind) ? roots.durableRef(repoRootOrNull(), ref) : ref;
     return transaction(
         project,
         data -> {
           Task t = require(data, project, id);
-          t.artifacts.add(new Task.Artifact(kind, ref, note == null ? "" : note, by, now()));
+          t.artifacts.add(new Task.Artifact(kind, storedRef, note == null ? "" : note, by, now()));
           t.updatedAt = now();
           t.inputsChangedAt = t.updatedAt; // D-003: artifact writes are input changes
-          t.history("artifact:" + kind + ":" + ref, by);
+          t.history("artifact:" + kind + ":" + storedRef, by);
           data.changed.add(id);
           return t;
+        });
+  }
+
+  /**
+   * T-271 AC2: rewrites the LIVE pool's {@code file}/{@code path} artifact refs into their durable
+   * form ({@link TaskRoots#durableRef}) - the engine's sanctioned migration for refs recorded
+   * absolute by an engine that predates this contract, and the heal for an absolute ref a
+   * still-running old server records in the meantime.
+   *
+   * <p>Properties the contract pins: <b>idempotent</b> (an already-durable ref is returned
+   * unchanged, so a second run rewrites nothing and writes no bytes at all), <b>scoped</b> (the
+   * live pool only - task_doctor, the Board and dispatch resolve LIVE refs; {@code _archive} keeps
+   * its records as history, and no verb mutates an archived ticket), <b>lossless</b> (the ref's
+   * note/by/ts and the artifact count are preserved; only the ref string of the two path-shaped
+   * kinds changes) and <b>history-silent</b> (no history or comment line is ever rewritten - they
+   * keep the paths that were current when the entry happened). It is a bookkeeping rewrite: neither
+   * {@code updatedAt} nor {@code inputsChangedAt} moves, so claim order and downstream readiness
+   * are untouched (D-003: bookkeeping never stales completed work).
+   *
+   * @param dryRun report what would change without writing anything
+   * @return {@code artifacts_scanned}/{@code artifacts_rewritten}, the {@code tickets_touched} and
+   *     the {@code changes} ({@code ticket}/{@code kind}/{@code from}/{@code to}) the rewrite would
+   *     or did perform
+   */
+  public Map<String, Object> migrateArtifactRefs(String project, boolean dryRun) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("project", project);
+    out.put("dry_run", dryRun);
+    out.put("scope", "live pool (file/path kinds; _archive and git/url/doc refs untouched)");
+    out.put("registry", roots.registryFile().toString());
+    if (projectDirectoryMissing(project)) {
+      // read guard: a verb must not materialize a project directory (TaskStore's entry-point rule)
+      out.put("artifacts_scanned", 0);
+      out.put("artifacts_rewritten", 0);
+      out.put("tickets_touched", List.of());
+      out.put("changes", List.of());
+      return out;
+    }
+    Path repoRoot = repoRootOrNull();
+    return transaction(
+        project,
+        data -> {
+          int scanned = 0;
+          int rewritten = 0;
+          Set<String> touched = new LinkedHashSet<>();
+          List<Map<String, Object>> changes = new ArrayList<>();
+          for (Task t : data.tasks.values()) {
+            boolean dirty = false;
+            for (int i = 0; i < t.artifacts.size(); i++) {
+              Task.Artifact a = t.artifacts.get(i);
+              if (a.kind() == null || !PATH_ARTIFACT_KINDS.contains(a.kind())) {
+                continue;
+              }
+              scanned++;
+              String durable = roots.durableRef(repoRoot, a.ref());
+              if (durable.equals(a.ref())) {
+                continue;
+              }
+              if (!dryRun) {
+                t.artifacts.set(i, new Task.Artifact(a.kind(), durable, a.note(), a.by(), a.ts()));
+              }
+              rewritten++;
+              dirty = true;
+              touched.add(t.id);
+              Map<String, Object> change = new LinkedHashMap<>();
+              change.put("ticket", t.id);
+              change.put("kind", a.kind());
+              change.put("from", a.ref());
+              change.put("to", durable);
+              changes.add(change);
+            }
+            if (dirty && !dryRun) {
+              // persist() writes the ticket; the task's stamps deliberately do not move
+              data.changed.add(t.id);
+            }
+          }
+          out.put("artifacts_scanned", scanned);
+          out.put("artifacts_rewritten", rewritten);
+          out.put("tickets_touched", new ArrayList<>(touched));
+          out.put("changes", changes);
+          return out;
         });
   }
 
@@ -2395,24 +2507,24 @@ public final class TaskStore {
       }
     }
     Path repoRoot = repoRootOrNull();
-    if (repoRoot != null) {
-      for (Task t : tasks) {
-        for (Task.Artifact a : t.artifacts) {
-          if (a.kind() == null
-              || !PATH_ARTIFACT_KINDS.contains(a.kind())
-              || !isPlainPathRef(a.ref())) {
-            continue;
-          }
-          if (!artifactRefResolves(repoRoot, a.ref())) {
-            out.add(
-                t.id
-                    + ": artifact "
-                    + a.kind()
-                    + " ref does not resolve under "
-                    + repoRoot
-                    + ": "
-                    + a.ref());
-          }
+    for (Task t : tasks) {
+      for (Task.Artifact a : t.artifacts) {
+        if (a.kind() == null
+            || !PATH_ARTIFACT_KINDS.contains(a.kind())
+            || !isPlainPathRef(a.ref())) {
+          continue;
+        }
+        if (repoRoot == null && !TaskRoots.isNamedRef(a.ref())) {
+          // pre-T-271 rule kept: no repo root, no resolution of plain refs (the dedicated-store
+          // layout skips rather than guess against an accidental parent - contracts.md). A
+          // named-root ref still checks: its base is the registry, not the store's layout.
+          continue;
+        }
+        // T-271: both durable forms resolve here - repo-relative under the repo root, named-root
+        // under its registered root (layout convention as the fallback), absolute as stored.
+        String refusal = roots.refusalBecause(repoRoot, a.kind(), a.ref());
+        if (refusal != null) {
+          out.add(t.id + ": " + refusal + ": " + a.ref());
         }
       }
     }
@@ -2606,19 +2718,6 @@ public final class TaskStore {
       }
     }
     return true;
-  }
-
-  /**
-   * Whether the ref resolves to an existing file under the repo root (absolute refs resolve to
-   * themselves). A ref that cannot even form a path (a {@code :} in a Windows-relative ref, a stray
-   * URL) counts as unresolvable - that is exactly the corruption the doctor exists to surface.
-   */
-  private static boolean artifactRefResolves(Path repoRoot, String ref) {
-    try {
-      return Files.exists(repoRoot.resolve(ref));
-    } catch (java.nio.file.InvalidPathException e) {
-      return false;
-    }
   }
 
   /**

@@ -1,6 +1,7 @@
 package com.opencode.ide.tasks;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.time.Instant;
@@ -19,6 +20,10 @@ import org.junit.rules.TemporaryFolder;
  * outranks everything, RUNNING outranks the wait. Tickets WITHOUT a basis resolve through their own
  * flow history only - the epic-chain fallback (and its two pinned cases) left with the epic field
  * (owner model 2026-11-19). Deterministic by construction: every timestamp is a pinned constant.
+ *
+ * <p>T-274: a PAUSED ticket short-circuits to WAIT_UPSTREAM BEFORE any basis read - the state
+ * filter comes first (paused is never claimable, so it never reads READY and waste a spawn); the
+ * row lifts to READY only after the basis completes and the resume write lands.
  */
 public class StageReadinessTest {
 
@@ -238,5 +243,82 @@ public class StageReadinessTest {
             "implementation");
     var v = StageReadiness.evaluate(store.list("p", null, null, null)).get(impl.id);
     assertEquals(StageReadiness.Kind.READY, v.kind());
+  }
+
+  /**
+   * T-274 (AC1): the spawned-worker waste case over the PRODUCTION row (task_readiness's exact
+   * shape, the ticker's step-1 scan) - a PAUSED child whose basis is dispatch-ready (in-review +
+   * artifact, ofBasis's acceptance for a CLAIMABLE ticket) must not read READY: the ticker would
+   * spawn a worker whose task_claim then returns null. The state filter comes first.
+   */
+  @Test
+  public void pausedChildOfAnInReviewBasisReadsWaitUpstreamNotReady() {
+    Task sys = store.create("p", TaskStore.CreateSpec.of("system work"), "system");
+    store.update("p", sys.id, java.util.Map.of("status", "in-review"));
+    store.addArtifact("p", sys.id, "doc", "docs/sys-product.md", "stage product", "fixture");
+    Task impl =
+        store.create(
+            "p",
+            new TaskStore.CreateSpec(
+                "implement the system product",
+                null,
+                "task",
+                "developer",
+                "medium",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                sys.id), // basis: the derivation edge
+            "implementation");
+    assertEquals("born paused on the open basis (T-269)", "paused", impl.status);
+
+    var v = StageReadiness.evaluate(store.list("p", null, null, null)).get(impl.id);
+    assertEquals(
+        "T-274: the production row of a paused child must not be READY: " + v,
+        StageReadiness.Kind.WAIT_UPSTREAM,
+        v.kind());
+    assertTrue("the row's reason names the paused state: " + v, v.reason().contains("paused"));
+    assertNull(
+        "row and claim agree now - no READY row can waste a spawn on a paused ticket",
+        store.claim("p", "developer", null, "worker"));
+  }
+
+  /**
+   * T-274 (AC1 pins, pure fixture - pinned timestamps): the state filter outranks EVERY basis state
+   * - paused reads WAIT_UPSTREAM for a dispatch-ready basis (in-review + artifact) and for a
+   * completed one (done) alike - and the row turns READY only after the basis completes and the
+   * resume write (paused -&gt; ready) lands.
+   */
+  @Test
+  public void thePausedStateFilterOutranksEveryBasisStateAndLiftsOnResume() {
+    Task design = ticket("D-1", "design", "paused");
+    design.basis = "SYS-1";
+    Task sys = ticket("SYS-1", "system", "in-review"); // the fixture ticket carries its artifact
+
+    var dispatchReady = verdictOf(design, List.of(design, sys));
+    assertEquals(
+        "T-274: paused + dispatch-ready basis (in-review+artifact) is NOT READY: " + dispatchReady,
+        StageReadiness.Kind.WAIT_UPSTREAM,
+        dispatchReady.kind());
+
+    sys.status = "done"; // the completed basis changes nothing while the ticket stays paused
+    assertEquals(
+        "T-274: WAIT_UPSTREAM regardless of basis state: "
+            + verdictOf(design, List.of(design, sys)),
+        StageReadiness.Kind.WAIT_UPSTREAM,
+        verdictOf(design, List.of(design, sys)).kind());
+
+    // the resume move (paused -> ready) after the completion: the row lifts again
+    design.status = "ready";
+    design.history("resumed: basis SYS-1 completed", null);
+    design.updatedAt = T2; // the resume write (T2) lands after the completion (T1)
+    var resumed = verdictOf(design, List.of(design, sys));
+    assertEquals(
+        "T-274: after basis completion + explicit resume the row is READY again: " + resumed,
+        StageReadiness.Kind.READY,
+        resumed.kind());
   }
 }
