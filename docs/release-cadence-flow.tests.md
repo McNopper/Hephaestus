@@ -250,7 +250,8 @@ ran inline in that same motion; it is a separate on-demand motion behind
 `-BumpNext` since owner directive 2026-11-27). Consistent end to end.
 (Re-verified 2026-11-30: the reactor reads plain `1.0.0` at line 9, tags
 run v0.1.10…v1.0.0, and the rule, not the numbers, is what the criterion
-pins.)
+pins. Re-verified again 2026-12-06: reactor `1.0.1`, tags through `v1.0.1`
+after that day's patch cut - still the rule, not the numbers, that pins.)
 
 **Parked path — the Board-visible surface.** The open acceptance instance
 mechanism exists: the sibling flow mints it (§5.1 STEP 6 EXTENSION step 3:

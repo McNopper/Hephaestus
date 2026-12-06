@@ -241,8 +241,8 @@ on the park path") is exactly [SYS §4.3]'s two recording places.
 **Live-anchor observation (recorded, non-blocking):** the subject doc's C4
 anchor cited T-094 ITS-004's live state — "the reactor version is
 `0.2.1-SNAPSHOT`, so the next legal cut is `v0.2.1` …; tags `v0.1.10`,
-`v0.1.11`, `v0.2.0` exist". As of 2026-11-30 the reactor pom reads plain
-`1.0.0` and tags `v0.1.10` … `v1.0.0` exist (`v0.2.1` was never cut; the
+`v0.1.11`, `v0.2.0` exist". As of 2026-11-30 (pre-cut) the reactor pom reads plain
+`1.0.0` (`1.0.1` since that evening's patch cut - current as of 2026-12-06) and tags `v0.1.10` … `v1.0.0` exist (`v0.2.1` was never cut; the
 arc went `v0.3.0` … `v1.0.0` after that morning observation). The cite is
 time-anchored live evidence (named as T-094's observation, and
 T-094's tests doc records exactly that state), not a structural claim; C4's

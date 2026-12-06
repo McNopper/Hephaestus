@@ -60,8 +60,8 @@ an **explicit plain `X.Y.Z`** via its mandatory `-ReleaseVersion`
 (the format guard rejects suffixed values; the bump to the next
 version is a separate on-demand motion behind `-BumpNext` - doctrine:
 `docs/release-cadence-architecture.md`, restated T-263 2026-11-30).
-`v1.0.0` was cut under these conditions on 2026-11-27; the same nine
-gate every later cut (next: the patch cut of 2026-11-30). The release
+`v1.0.0` was cut under these conditions on 2026-11-27 and the patch
+`v1.0.1` on 2026-11-30; the same nine gate every later cut. The release
 is cut when all of the following hold:
 
 1. **Store at steady state** — the working set carries open tickets only;
@@ -181,19 +181,24 @@ ticket recorded in the same places; this file lists no open question.
 ## Upstream-blocked (opencode v2)
 
 - `/share` - no server route; the chat shows the same honest notice as the
-  official TUI.
+  official TUI. (Re-verified 2026-12-06: zero `share` paths in the live
+  v2.4.5 / 205-operation contract - T-279's cross-check.)
 - U-013 - session todos: no endpoint; parked until v2 provides one. Re-probed
   against the live 2.3.0 contract (2026-11-17): still ZERO todo routes or
   operationIds, the event enum carries no todo type, `GET /session/{id}/context`
   returns compaction messages only (schema: `data: Session.Message.Info[]`,
   live-verified), and the contract's single `todo` is the
   `Config.experimental.todo` boolean flag of #56947 - no data source to render
-  from; ticket paused in-store as the explicit park.
+  from; ticket paused in-store as the explicit park. RE-PROBED against the
+  live v2.4.5 / 205-operation contract (2026-12-06, T-279's committed
+  snapshot): still ZERO `todo` hits - the park stands.
 - `/btw` side questions - no side-question verb exists in the live contract
   (T-069 probe-first pass, 2026-11-17: zero `aside` hits anywhere in the 2.3.0
   `/openapi.json`); parked until upstream exposes one - the chat's capability
   map reports it as upstream-blocked, and no workaround was improvised (the
-  FR's IF/THEN makes the recording the outcome).
+  FR's IF/THEN makes the recording the outcome). RE-PROBED against the
+  live v2.4.5 / 205-operation contract (2026-12-06, T-279's committed
+  snapshot): zero `aside`/`btw` hits - the park stands.
 - Interactive PTY host - **no longer upstream-blocked**: the input path the
   2026-11-17 probe found missing (REST `PUT /api/pty/{ptyID}` carried only
   `title`/resize fields) shipped upstream in 2.3.2 and was live-proven here

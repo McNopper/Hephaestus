@@ -235,8 +235,9 @@ invocation/result contract:
   where an invented version dies, the second wall behind DS-003);
   tag-exists (illustrative example: as of T-094's 2026-11-15 morning
   observation the live tags were `v0.1.10`, `v0.1.11`, `v0.2.0` — `v0.3.0`
-  was tagged later that day; as of 2026-11-30 the tags run through
-  `v1.0.0`); branch check;
+  was tagged later that day; as of 2026-11-30 the tags ran through
+  `v1.0.0` (and through `v1.0.1` since that evening's patch cut - as of
+  2026-12-06)); branch check;
   dirty-tree check; fetch-freshness check; push failure (leaves honest
   local-only state). The quality-gate failure reverts the version bump and
   aborts before any commit — nothing is ever half-released ([SYS §4.2]; N4).

@@ -227,8 +227,9 @@ substrate or knowledge, and the one execution edge is human-gated.
   branch, dirty tree, fetch freshness) and the five-step D-002 sequence;
   every failure is a `Die` that aborts, the gate failure reverting the
   version bump before any commit. Live anchors: T-094 ITS-004 recorded
-  `0.2.1-SNAPSHOT` → `v0.2.1` as then live; as of 2026-11-30 the reactor
-  reads plain `1.0.0` (nothing to strip) and tags `v0.1.10` … `v1.0.0`
+  `0.2.1-SNAPSHOT` → `v0.2.1` as then live; as of 2026-11-30 (pre-cut) the reactor
+  reads plain `1.0.0` (nothing to strip; `1.0.1` since that evening's patch
+  cut - current as of 2026-12-06) and tags `v0.1.10` … `v1.0.0`
   exist. Whatever `-SNAPSHOT` state the reactor is in (the bump is
   on-demand, `-BumpNext`), the version is passed explicitly — the
   mandatory `-ReleaseVersion`, plain X.Y.Z (the reactor version is the
