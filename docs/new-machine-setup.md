@@ -15,7 +15,7 @@
 |---|---|
 | JDK 21+ (`java` on PATH) | Eclipse plugin build + stdio MCP servers |
 | Git | everything |
-| opencode **v2** (pinned & endpoint-verified against **2.4.3**, see `ServerVersionPin`; a mismatch warns, never fails) | the agent harness itself |
+| opencode **v2** (pinned & endpoint-verified against **2.4.5**, see `ServerVersionPin`; a mismatch warns, never fails) | the agent harness itself |
 | PowerShell 7 (`pwsh`) | **required** — the build itself fails without it (the tools/tasks Eclipse-import-ban scan runs through pwsh); also the deploy scripts and the `tasks` MCP stdio launcher. Install: `winget install Microsoft.PowerShell` |
 | Node.js | chat-web checks inside `mvn verify` |
 | MSYS2 `clang64` on PATH (`cmake`, `ninja`, clang tools) | `cpp/` presets + `verify` |
