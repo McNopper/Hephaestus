@@ -36,10 +36,10 @@ Different questions have different doors:
 
 ## What is in here
 
-91 files: **70 Markdown documents** (65 at this level, 5 under
-`docs/requirements/`) plus 21 support files - 19 `opencode-v2-surface-*.txt`
+92 files: **70 Markdown documents** (65 at this level, 5 under
+`docs/requirements/`) plus 22 support files - 20 `opencode-v2-surface-*.txt`
 API snapshots kept beside the adoption matrix for diff history (newest:
-`docs/opencode-v2-surface-2.4.5.txt`), the one-line fleet-era marker
+`docs/opencode-v2-surface-2.5.1.txt`), the one-line fleet-era marker
 `docs/fleet-smoke-marker.txt`, and the V-model animation
 `docs/assets/v-model-agents.gif` used by the root `README.md`.
 
@@ -52,7 +52,7 @@ API snapshots kept beside the adoption matrix for diff history (newest:
 | Single-ticket records | 3 | one-stage V records that never grew a family (see [Single-ticket records](#single-ticket-records)) |
 | Requirements records | 5 | older requirements definitions, kept under `docs/requirements/` |
 | Dated records | 6 | evidence written on a specific date; read as history (see [Dated records](#dated-records)) |
-| The adoption matrix | 1 | `docs/opencode-v2-adoption.md` plus its 19 API snapshots |
+| The adoption matrix | 1 | `docs/opencode-v2-adoption.md` plus its 20 API snapshots |
 | The changelog | 1 | `docs/HISTORY.md` |
 | Retired fleet set | 4 | pointers left behind by the fleet's removal (see [Retired fleet documents](#retired-fleet-documents)) |
 
@@ -268,8 +268,8 @@ were true of the tree on that day, and later tickets may have overtaken them:
 `docs/opencode-v2-adoption.md` carries two lifetimes in one file: durable
 **policy** (the strict reuse policy - what the harness adopts from opencode's
 v2 surface and what it deliberately rebuilds) and **as-of records** (each
-stamped with its date). Beside it, the 19 `opencode-v2-surface-*.txt` snapshots
-(one per cross-checked opencode version, newest `docs/opencode-v2-surface-2.4.5.txt`)
+stamped with its date). Beside it, the 20 `opencode-v2-surface-*.txt` snapshots
+(one per cross-checked opencode version, newest `docs/opencode-v2-surface-2.5.1.txt`)
 are the diff history the matrix's as-of claims were verified against.
 
 ## Retired fleet documents
