@@ -13,10 +13,10 @@ import com.opencode.ide.client.model.ChatEntry;
 import com.opencode.ide.client.model.ChatPart;
 import com.opencode.ide.client.model.ContextUsage;
 import com.opencode.ide.client.model.FileDiff;
-import com.opencode.ide.client.model.Model;
 import com.opencode.ide.client.model.OpencodeEvent;
 import com.opencode.ide.client.model.ProviderList;
 import com.opencode.ide.client.model.Session;
+import com.opencode.ide.client.model.SessionContextUsage;
 import com.opencode.ide.client.model.SessionGoal;
 import com.opencode.ide.client.model.SessionStatus;
 import com.opencode.ide.client.model.ShellResult;
@@ -408,16 +408,6 @@ public final class ChatSessionController {
       java.util.concurrent.ConcurrentHashMap.newKeySet();
 
   /**
-   * Model context-window limits keyed {@code "providerId/modelId"} for the strip's percent segment
-   * (T-149) - the {@code /model} catalog fetched once per controller lifetime; the catalog lists
-   * every enabled model, so a later miss means the model is genuinely unknown (no percent, TUI
-   * {@code util/session.ts:56-60} behaves the same).
-   */
-  private final Map<String, Long> contextLimits = new java.util.concurrent.ConcurrentHashMap<>();
-
-  private volatile boolean contextLimitsLoaded;
-
-  /**
    * Submissions waiting for the in-flight reply. Guarded by itself: the enqueue decision (in {@link
    * #submit}) and the drain decision (in {@link #finishSend}) must be mutually exclusive, or a
    * submission queued in the instant the send settles could sit in the queue with nothing left to
@@ -647,7 +637,7 @@ public final class ChatSessionController {
           if ("server.connected".equals(event.type())) {
             // the SSE stream reconnected: events were lost during the gap (the stream's contract)
             // - re-read cost/goal/context from server truth.
-            refreshStatus(null);
+            refreshStatus();
             return;
           }
           // T-181: a shell run created OUTSIDE this writer (the TUI's "!", a bare
@@ -759,7 +749,7 @@ public final class ChatSessionController {
                   usageLabel(tokens, "completed")));
       // T-149: the completed compaction moved the context boundary - the strip hides until the
       // next assistant step carries usage again (the TUI's own rule).
-      refreshStatus(null);
+      refreshStatus();
       return;
     }
     if ("session.compaction.failed".equals(type)) {
@@ -934,7 +924,7 @@ public final class ChatSessionController {
     renderer.setInboxItems(List.of()); // the parked prompts belonged to the old session
     renderer.setForms(List.of()); // so did its open question forms (U-014)
     renderedNoticeGoalIds.clear(); // T-149: the next session's goal notices start fresh
-    refreshStatus(null); // T-149: sessionId is null now - clears the status strip
+    refreshStatus(); // T-149: sessionId is null now - clears the status strip
     host.statusChanged("New session (created on first message)");
     renderer.notice("Fresh session - your next message starts a new conversation.");
     fireUndoRedoChanged();
@@ -1026,9 +1016,9 @@ public final class ChatSessionController {
                   renderer.notice("Resumed session " + sid + " - continuing the conversation.");
                   fireUndoRedoChanged();
                 });
-            // T-149: the strip's first paint comes from the history just loaded (context usage)
-            // plus one session fetch (cost) and the goal RPC - all in the status job.
-            refreshStatus(entries);
+            // T-149: the strip's first paint comes from the status job - the context-usage route
+            // (T-292: one GET), one session fetch (cost) and the goal RPC.
+            refreshStatus();
           } catch (OpencodeException e) {
             host.runOnUi(() -> host.statusChanged("Error loading history: " + e.getMessage()));
           }
@@ -1178,18 +1168,16 @@ public final class ChatSessionController {
   }
 
   /**
-   * T-149/T-151: the TUI's context-usage value in the FOOTER dialect ({@code util/session.ts
-   * contextUsage}: last assistant usage after the newest completed compaction, five token fields,
-   * percent of {@code limit.context} -> {@code 596.1K (7%)}) - the numbers live in {@link
-   * ContextUsage} so the chat strip and the Session Details Context block can never drift. Revert
-   * boundary: the served list IS the boundary (the server drops reverted messages; a pending revert
-   * hides the segment via {@code serverHasReverted} at the call site).
-   *
-   * <p>{@code limits} maps {@code "providerId/modelId"} to {@code limit.context} (absent = no
-   * percent, matching the TUI when the model is unknown).
+   * T-149/T-151: the context-usage value in the FOOTER dialect ({@code 596.1K (7%)}) - since T-292
+   * the numbers are SERVER truth ({@code experimental.session.contextUsage}, mapped by {@link
+   * ContextUsage#compute(SessionContextUsage)}; until then the TUI-port five-field sum ran over the
+   * message list + the {@code /model} catalog join). The wording stays TUI-shaped: compact number,
+   * percent in parentheses, null hides the segment. Revert boundary: a pending revert hides the
+   * segment via {@code serverHasReverted} at the call site (the server's accounting already drops
+   * reverted messages; the guard covers the local pending window).
    */
-  public static String contextUsageLabel(List<ChatEntry> entries, Map<String, Long> limits) {
-    return ContextUsage.footerLabel(ContextUsage.compute(entries, limits));
+  public static String contextUsageLabel(SessionContextUsage usage) {
+    return ContextUsage.footerLabel(ContextUsage.compute(usage));
   }
 
   /**
@@ -1203,40 +1191,13 @@ public final class ChatSessionController {
   // ---------- status strip (T-149): the TUI prompt-footer status ----------
 
   /**
-   * Loads the {@code /model} catalog once per controller (T-149): {@code limit.context} per {@code
-   * "providerId/modelId"} for the strip's percent segment. A miss after the load means the model is
-   * genuinely absent from the catalog - no percent, exactly like the TUI when it cannot resolve the
-   * model ({@code util/session.ts:56-60}); no refetch loop by design.
+   * Recomputes and pushes the status strip from server truth: the context-usage route (T-292: one
+   * GET - the route carries the measured prompt AND the resolved window limit, so the old
+   * message-list + model-catalog fetch-join is gone), the session record (cost) and the {@code
+   * opencode.goal} RPC (goal state). Always runs in a background job - it is called from resume,
+   * turn settle, the SSE thread (reconnect, compaction) and the UI thread (new session).
    */
-  private void ensureContextLimits() {
-    if (contextLimitsLoaded) {
-      return;
-    }
-    synchronized (contextLimits) {
-      if (contextLimitsLoaded) {
-        return;
-      }
-      try {
-        for (Model model : connection.getClient().getModels(connection.workingDirectory())) {
-          if (model.limit() != null && model.limit().context() > 0) {
-            contextLimits.put(model.providerID() + "/" + model.id(), model.limit().context());
-          }
-        }
-        contextLimitsLoaded = true;
-      } catch (OpencodeException e) {
-        host.info("status refresh: model limits unavailable: " + e.getMessage());
-      }
-    }
-  }
-
-  /**
-   * Recomputes and pushes the status strip from server truth: message list (context usage), the
-   * session record (cost) and the {@code opencode.goal} RPC (goal state). Always runs in a
-   * background job - it is called from resume, turn settle, the SSE thread (reconnect, compaction)
-   * and the UI thread (new session). {@code entries} short-circuits the message fetch on paths that
-   * just loaded history.
-   */
-  private void refreshStatus(List<ChatEntry> entries) {
+  private void refreshStatus() {
     String sid = sessionId;
     if (sid == null) {
       statusContext = null;
@@ -1245,22 +1206,16 @@ public final class ChatSessionController {
       pushStatus();
       return;
     }
-    List<ChatEntry> preloaded = entries; // final for the job lambda
     host.runInBackground(
         "Refreshing chat status",
         () -> {
-          List<ChatEntry> list = preloaded;
-          if (list == null) {
-            try {
-              list = connection.getClient().getMessages(sid);
-            } catch (OpencodeException e) {
-              host.info("status refresh: message list unavailable: " + e.getMessage());
-            }
+          SessionContextUsage usage = null;
+          try {
+            usage = connection.getClient().getSessionContextUsage(sid);
+          } catch (OpencodeException e) {
+            host.info("status refresh: context usage unavailable: " + e.getMessage());
           }
-          if (list != null) {
-            ensureContextLimits();
-            statusContext = serverHasReverted ? null : contextUsageLabel(list, contextLimits);
-          }
+          statusContext = serverHasReverted ? null : contextUsageLabel(usage);
           try {
             Session session = connection.getClient().getSession(sid);
             statusCost = session == null ? null : session.cost();
@@ -1589,6 +1544,21 @@ public final class ChatSessionController {
   }
 
   /**
+   * The query of a composer line (T-284, the '?' twin of the '!' shell line): a line whose FIRST
+   * character is {@code ?} runs the remainder (trimmed) as an in-chat web search; {@code null} when
+   * the line is not a search line (no leading {@code ?}, or nothing searchable after it). A
+   * question mark NOT at the start stays ordinary input ("what?" is a prompt, not a search). Pure -
+   * unit-testable.
+   */
+  public static String inlineWebsearchQuery(String line) {
+    if (line == null || !line.startsWith("?")) {
+      return null;
+    }
+    String query = line.substring(1).trim();
+    return query.isEmpty() ? null : query;
+  }
+
+  /**
    * Chat parity CP-02: runs {@code command} as a session shell command (the adopted runShell verb,
    * {@code POST /session/:id/shell}) with the output rendered as a transcript strip - reachable
    * from the chat, no Session Details hop, no model turn. The echo renders immediately; the run
@@ -1621,6 +1591,50 @@ public final class ChatSessionController {
     } finally {
       inlineShellRuns.decrementAndGet();
       consumePendingShellRefresh(); // T-181: a shell event arrived while this run held the screen
+    }
+  }
+
+  // ---------- inline web search (T-284, the '?' twin of the '!' shell line) ----------
+
+  /**
+   * T-284: runs {@code query} as an in-chat web search (the adopted verbs, {@code GET
+   * /api/websearch/provider} then {@code POST /api/websearch}) with the result rendered as a
+   * transcript strip through the EXISTING {@link Renderer#appendShell} channel - the strip is the
+   * chat's in-chat action row (what ran, the output, the status), so a new crossing message would
+   * add nothing. The echo renders immediately; the search runs on a background job (independent of
+   * the sending state, exactly like the shell line). The provider list is read FIRST (the pure
+   * read): an empty list means nothing to search with and the search is skipped; the read gates
+   * availability, the search itself carries NO {@code providerID} - the server picks its configured
+   * default (live probe 2026-12-15: {@code providerID:"tinyfish"} in the answer). Both verbs are
+   * session-less: a search never creates or touches a session.
+   */
+  public void runWebsearch(String query) {
+    if (query == null || query.isBlank()) {
+      renderer.notice("⚠ Empty web search - nothing to search for.");
+      return;
+    }
+    renderer.appendUser("?" + query);
+    host.runInBackground("Running web search", () -> runWebsearchJob(query));
+  }
+
+  private void runWebsearchJob(String query) {
+    String stripCommand = "websearch " + query;
+    try {
+      host.info("web search: " + query);
+      // the judge's flow: the provider list first (the pure read), then the search
+      if (connection.getClient().listWebsearchProviders().isEmpty()) {
+        host.runOnUi(
+            () ->
+                renderer.appendShell(
+                    stripCommand, null, "no web search providers are configured on the server"));
+        return;
+      }
+      Map<String, Object> answer = connection.getClient().websearch(query, null);
+      String output = WebsearchBlocks.resultText(answer);
+      host.runOnUi(() -> renderer.appendShell(stripCommand, output, "completed"));
+    } catch (OpencodeException e) {
+      String failure = e.getMessage();
+      host.runOnUi(() -> renderer.appendShell(stripCommand, null, "failed: " + failure));
     }
   }
 
@@ -2429,7 +2443,7 @@ public final class ChatSessionController {
     // T-149: a settled reply is a new assistant step - the context segment (and the cost the
     // turn just billed) recompute from server truth. Nested job: settleReply already runs on a
     // background thread, and refreshStatus marshals its own.
-    refreshStatus(null);
+    refreshStatus();
     // CP-04 (FR-CP-04 "WHEN a turn completes edits" - no path carve-out): the changed-files row
     // belongs to EVERY settle path - prompt (runSendJob), slash command (runCommandJob) and the
     // timeout-recovered reply (finalizeLateReply) alike - so it lives at the shared settle point,
@@ -2616,6 +2630,7 @@ public final class ChatSessionController {
                       + " minutes - aborting the stuck run");
               try {
                 connection.getClient().abortSession(sid);
+                reclaimAfterAbort(sid);
               } catch (OpencodeException abortError) {
                 host.error("late-reply abort failed for session " + sid, abortError);
               }
@@ -3165,11 +3180,12 @@ public final class ChatSessionController {
           renderer.notice(notice);
           fireUndoRedoChanged();
         });
-    // T-149: the revert boundary moved - recompute the context segment from the same list
-    // (while a revert is pending the strip hides the segment: the served list still contains
-    // the to-be-reverted tail and the boundary lives in session.revert, which we do not parse -
-    // hiding is the honest degradation the review chose over a wrong number).
-    refreshStatus(entries);
+    // T-149: the revert boundary moved - recompute the context segment from server truth
+    // (while a revert is pending the strip hides the segment: the server's accounting still
+    // contains the to-be-reverted tail until commit and the boundary lives in session.revert,
+    // which we do not parse - hiding is the honest degradation the review chose over a wrong
+    // number; the route reflects the post-commit state like the served list does).
+    refreshStatus();
   }
 
   /**
@@ -3246,6 +3262,7 @@ public final class ChatSessionController {
         () -> {
           try {
             connection.getClient().abortSession(sid);
+            reclaimAfterAbort(sid);
             host.info("abort: posted for session " + sid);
           } catch (OpencodeException e) {
             host.error("abort failed for session " + sid, e);
@@ -3272,6 +3289,21 @@ public final class ChatSessionController {
             finishSend();
           }
         });
+  }
+
+  /**
+   * T-300: the post-abort reclamation - tree-kills the aborted session's in-flight shells. The REST
+   * interrupt stops only the agent loop; the command's process tree survives it (live-proven,
+   * T-289), so the same abort operation reclaims the machine right after the abort POST.
+   * Best-effort by contract: a reclaim failure is logged, never surfaced as an abort error - the
+   * agent is already stopped and the view must settle either way.
+   */
+  private void reclaimAfterAbort(String sid) {
+    try {
+      connection.getClient().reclaimSessionShells(sid, connection.workingDirectory());
+    } catch (OpencodeException e) {
+      host.error("abort reclamation failed for session " + sid, e);
+    }
   }
 
   /**

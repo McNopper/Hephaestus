@@ -481,6 +481,43 @@ public final class TaskStore {
   }
 
   /**
+   * The pump's ONE resume write (owner rule 2026-11-20): {@code paused -> ready}, marked in the
+   * child's history and registered as changed - the single move every firing of the sweep makes, so
+   * no resume is ever silent (T-268: the move is the sanctioned exit; the guard only bars the VERB
+   * exits around it).
+   */
+  private static void markResumed(ProjectData data, Task u, Task basis) {
+    u.status = "ready";
+    u.updatedAt = now();
+    u.history("resumed: basis " + basis.id + " completed", null);
+    data.changed.add(u.id);
+  }
+
+  /**
+   * T-278: the pump sweep for the transitions that create or restore a satisfied wait OUTSIDE the
+   * completion write - the basis re-point onto an already-terminal basis (corner c) and the clear
+   * that restores a paused verdict whose basis completed while the hop sat chain-blocked (corner
+   * b). The SAME single move as the completion sweep ({@link #markResumed}). Chain ownership is the
+   * rule this guard ENCODES: a blocked hop is never swept mid-block - its own clear restores the
+   * verdict and does the lift (single truthful marker). The {@code isBlocked()} check is the rule's
+   * expression at this layer; the overlay that once made the status read lie ({@code setPaused} / a
+   * bare {@code status=paused} write over a chain-blocked hop) is refused at its owning doors since
+   * the T-278 rework, so a paused-status ticket here is genuinely parked or born-paused - and a
+   * manual park is deliberately NEVER swept (corner (a) is manual-resume by design, U-038's park
+   * contract; no engine event may silently undo it). An open basis keeps the wait.
+   */
+  private static void resumeIfPausedOnTerminalBasis(ProjectData data, Task u) {
+    if (u.isBlocked() || !"paused".equals(u.status) || u.basis == null) {
+      return;
+    }
+    Task b = data.tasks.get(u.basis);
+    if (b == null || !terminalStatus(verdictStatus(b))) {
+      return;
+    }
+    markResumed(data, u, b);
+  }
+
+  /**
    * T-268: paused is a ONE-EXIT verdict through {@link #update} (mirrors T-225's terminal guard
    * shape, judged by the same {@link #verdictStatus}): it may leave only via the RESUME transition
    * {@code paused -> ready} - the pump's auto-resume when the basis completes, {@code /goal resume}
@@ -789,6 +826,11 @@ public final class TaskStore {
             }
           } else if (requestedBlocked != null && t.isBlocked()) {
             t.leaveBlocked();
+            // T-278 (corner b, the update door): leaving blocked restores the remembered
+            // verdict - a paused verdict whose basis completed while the hop sat blocked
+            // lifts here (the completion sweep scans status=paused and misses the blocked
+            // hop; the clear is its second chance).
+            resumeIfPausedOnTerminalBasis(data, t);
           } else if (requestedStatus != null) {
             // U-067/U-038: a bare status write may not enter the blocked STATE from a
             // terminal or parked status either - the invariant holds on every entry path,
@@ -803,6 +845,20 @@ public final class TaskStore {
                       + " ticket is never blocked by direct entry (U-067/U-038"
                       + (terminalStatus(verdict) ? ": terminal" : ": resume it first")
                       + ")");
+            }
+            // T-278 rework: a bare status write may not overlay a chain-blocked HOP either
+            // (status=paused here would strand resume_to + the pending [chain: <origin>] marker
+            // and let the sweeps lift it mid-block) - the chain walk owns the state until the
+            // origin's clear. A plain blocked ticket stays parkable by status write (the U-038
+            // shutdown flow).
+            if ("paused".equals(requestedStatus)
+                && t.isBlocked()
+                && t.blocker != null
+                && t.blocker.startsWith("[chain: ")) {
+              throw new Invalid(
+                  "a chain-blocked hop is never parked over its pending chain (T-278 rework: the"
+                      + " chain walk owns the state until the origin's clear - clear the chain"
+                      + " first)");
             }
             // T-225 (S4): terminal is a one-way door through this verb - exiting a terminal
             // verdict to a live status silently un-terminates the ticket (it becomes claimable
@@ -827,16 +883,20 @@ public final class TaskStore {
             t.status = requestedStatus;
           }
           // Owner rule 2026-11-20 (the pump): the moment a ticket completes, the tickets
-          // WAITING on it resume - paused -> ready, automatically.
+          // WAITING on it resume - paused -> ready, automatically (the one move, markResumed).
           if ("done".equals(requestedStatus) || "not-implemented".equals(requestedStatus)) {
             for (Task u : data.tasks.values()) {
               if (u != t && "paused".equals(u.status) && t.id.equals(u.basis)) {
-                u.status = "ready";
-                u.updatedAt = now();
-                u.history("resumed: basis " + t.id + " completed", null);
-                data.changed.add(u.id);
+                markResumed(data, u, t);
               }
             }
+          }
+          // T-278 (corner c): the basis RE-POINT is a transition too - a paused child re-pointed
+          // at an already-terminal basis would wait for a pump fire that happened before the
+          // re-point; the same sweep lifts it. An open target keeps the wait: the sweep keys on
+          // the target's verdict, not on the event.
+          if (applied.contains("basis")) {
+            resumeIfPausedOnTerminalBasis(data, t);
           }
           // U-110: done-time enforcement - the DEFINITION stage's product is the point of the V,
           // so a definition-stage ticket cannot reach done bare (the old advance-time gate moved
@@ -1247,7 +1307,10 @@ public final class TaskStore {
    * and never NEEDS-HUMAN), the reason in history; the assignee is cleared with the park. Resume is
    * a plain status update back to {@code ready} (T-268: paused exits only via the resume transition
    * - in-progress is entered from ready by claim, so the pump re-claims the parked work); the
-   * branch and its checkpointed WIP survived the shutdown.
+   * branch and its checkpointed WIP survived the shutdown. T-278 (corner a): pausing a ticket whose
+   * basis ALREADY completed is a deliberate hold - no pump fire ever re-fires for an old
+   * completion, so the park stands until the owner's explicit resume (manual-resume by design; the
+   * pump's sweep deliberately never touches a manual park).
    *
    * @throws Invalid when the ticket's verdict is terminal (T-225: mirrors setBlocked's direct-entry
    *     refusal - a done/not-implemented ticket is never paused)
@@ -1269,6 +1332,17 @@ public final class TaskStore {
                     + verdict
                     + " ticket is never paused (T-225: done/not-implemented are terminal -"
                     + " setPaused mirrors setBlocked's direct-entry refusal)");
+          }
+          // T-278 rework: a chain-blocked HOP is never parked over its pending chain - the walk
+          // owns the state until the origin's clear, and the clear expects to restore this hop
+          // from resume_to (status=paused here would strand resume_to + the [chain: <origin>]
+          // marker and let sweeps lift it mid-block). A plain blocked ticket (no marker) stays
+          // parkable - the U-038 shutdown flow, pinned by PauseResumeTest.
+          if (t.isBlocked() && t.blocker != null && t.blocker.startsWith("[chain: ")) {
+            throw new Invalid(
+                "a chain-blocked hop is never parked over its pending chain (T-278 rework: the"
+                    + " chain walk owns the state until the origin's clear - clear the chain"
+                    + " first)");
           }
           t.status = "paused";
           t.assignee = null;
@@ -1329,7 +1403,10 @@ public final class TaskStore {
   /**
    * Leaves the blocked STATE back to resume_to (U-067; default ready) and walks back DOWN the chain
    * this block created: every hop still carrying this origin's {@code [chain: <id>]} marker is
-   * cleared too, each returning to ITS pre-block state (owner rule 2026-11-20).
+   * cleared too, each returning to ITS pre-block state (owner rule 2026-11-20). T-278 (corner b):
+   * each restored verdict is then swept - a PAUSED verdict whose basis completed while the hop sat
+   * blocked lifts with the pump's marker (the completion sweep scans status=paused and misses
+   * blocked hops, so the clear is the restored verdict's second chance).
    */
   public Task clearBlocked(String project, String id, String by) {
     return transaction(
@@ -1339,6 +1416,7 @@ public final class TaskStore {
           t.leaveBlocked();
           t.updatedAt = now();
           t.history("unblocked", by);
+          resumeIfPausedOnTerminalBasis(data, t);
           data.changed.add(id);
           String marker = "[chain: " + id + "] ";
           for (Task u : data.tasks.values()) {
@@ -1346,6 +1424,8 @@ public final class TaskStore {
               u.leaveBlocked();
               u.updatedAt = now();
               u.history("unblocked (chain from " + id + ")", by);
+              // T-278 (corner b): the hop's restored verdict gets the same second chance.
+              resumeIfPausedOnTerminalBasis(data, u);
               data.changed.add(u.id);
             }
           }

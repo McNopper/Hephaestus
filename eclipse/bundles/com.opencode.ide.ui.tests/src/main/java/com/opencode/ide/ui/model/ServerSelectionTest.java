@@ -6,6 +6,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.opencode.ide.client.OpencodeClient;
+import com.opencode.ide.client.OpencodeException;
 import com.opencode.ide.client.model.Agent;
 import com.opencode.ide.client.model.Session;
 import java.lang.reflect.Proxy;
@@ -77,8 +78,53 @@ public class ServerSelectionTest {
     assertEquals(primary.session(), remote.session());
     remote.changeSession(false);
     remote.changeSession(true);
-    assertEquals(List.of("abortSession:same", "deleteSession:same"), remoteCalls);
+    assertEquals(
+        List.of("abortSession:same", "reclaimSessionShells:same:null", "deleteSession:same"),
+        remoteCalls);
     assertTrue(primaryCalls.isEmpty());
+  }
+
+  /** T-300: the abort operation reclaims the session's in-flight shells, at its directory. */
+  @Test
+  public void abortReclaimsTheAbortedSessionShellsWithItsDirectory() throws Exception {
+    List<String> calls = new ArrayList<>();
+    Session withDirectory =
+        new Session(
+            "ses_dir",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            new Session.Location("C:/repo"));
+    var target = new ServerSelection(client(calls), true, withDirectory, null, true);
+
+    target.changeSession(false);
+
+    assertEquals(List.of("abortSession:ses_dir", "reclaimSessionShells:ses_dir:C:/repo"), calls);
+  }
+
+  /** T-300: a reclamation failure surfaces from the operation - it is not swallowed. */
+  @Test
+  public void abortReclamationFailureSurfacesFromChangeSession() {
+    OpencodeClient failing =
+        (OpencodeClient)
+            Proxy.newProxyInstance(
+                OpencodeClient.class.getClassLoader(),
+                new Class<?>[] {OpencodeClient.class},
+                (proxy, method, args) -> {
+                  if ("reclaimSessionShells".equals(method.getName())) {
+                    throw new OpencodeException("shell list exploded");
+                  }
+                  return null;
+                });
+    var target = new ServerSelection(failing, true, session("ses_1"), null, true);
+
+    assertThrows(OpencodeException.class, () -> target.changeSession(false));
   }
 
   @Test
@@ -96,8 +142,9 @@ public class ServerSelectionTest {
             OpencodeClient.class.getClassLoader(),
             new Class<?>[] {OpencodeClient.class},
             (proxy, method, args) -> {
-              calls.add(method.getName() + ":" + args[0]);
-              return null;
+              calls.add(method.getName() + ":" + args[0] + (args.length > 1 ? ":" + args[1] : ""));
+              // primitive-returning verbs (T-300's reclaim count) cannot answer null
+              return method.getReturnType() == int.class ? 0 : null;
             });
   }
 

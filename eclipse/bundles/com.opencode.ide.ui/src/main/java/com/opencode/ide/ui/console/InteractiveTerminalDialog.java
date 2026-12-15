@@ -3,9 +3,9 @@ package com.opencode.ide.ui.console;
 import com.opencode.ide.client.OpencodeClient;
 import com.opencode.ide.client.OpencodeException;
 import com.opencode.ide.client.PtyLink;
-import com.opencode.ide.client.PtyStdin;
 import com.opencode.ide.client.PtyStream;
 import com.opencode.ide.client.model.ShellExecutable;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,51 +13,50 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Display;
-import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
-import org.eclipse.swt.widgets.Text;
+import org.eclipse.terminal.connector.ITerminalConnector;
+import org.eclipse.terminal.connector.TerminalState;
+import org.eclipse.terminal.control.ITerminalListener;
+import org.eclipse.terminal.control.ITerminalViewControl;
+import org.eclipse.terminal.control.TerminalTitleRequestor;
+import org.eclipse.terminal.control.TerminalViewControlFactory;
 
 /**
- * The interactive terminal pane (T-201, FR-CP-13): a modeless SWT window bound to one PTY - the
- * PTY's raw output stream renders above, a single-line command input below, Enter submits the line
- * as PTY stdin ({@code line + CR}, the payload rule live-probed on opencode 2.4.0).
+ * The interactive terminal pane (T-201, FR-CP-13; emulator host T-286): a modeless SWT window bound
+ * to one PTY, hosted by the Eclipse terminal emulator control ({@code org.eclipse.terminal.control}
+ * - the VT100 emulator: cursor addressing, colors, line wrapping, full key sequences). The PTY's
+ * raw output stream feeds the emulator through {@link PtyTerminalConnector}; the emulator hands
+ * complete keystrokes back as PTY stdin - the socket stays the only stdin channel ({@code GET
+ * /api/pty/{id}/connect}, raw text frames both ways; {@code PUT /api/pty/{id}} is title/resize
+ * only, and terminal resize rides that PUT with the pinned {@code {"size":{"rows","cols"}}} body -
+ * see the connector).
  *
- * <p><b>Why a pane and not the Eclipse console:</b> shell-task consoles cannot take input at all
- * ({@code POST /api/session/{id}/shell} spawns NON-interactive commands - the route set has no
- * stdin write), the {@code IOConsole} editable-input machinery would render local echo PLUS the
- * PTY's own echo for every keystroke (with divergent local backspace), and raw key capture over the
- * console page fights SWT's re-entrant verify events ({@code IOConsoleViewer.handleVerifyEvent}
- * re-enters {@code StyledText.replaceTextRange}, which fires verify again - no sound dedup signal).
- * This pane is the smallest surface where keystroke routing is exact: line editing happens locally
- * (which is what the line-based shells cmd/pwsh/sh expect anyway), the PTY echoes the committed
- * line once, output streams back verbatim. A real terminal-emulator host ({@code
- * org.eclipse.tm.terminal}) stays parked on target-platform work - see the "Adopt next" row in
- * docs/opencode-v2-adoption.md.
+ * <p>Before T-286 the pane was a plain text output plus a line input field: line-based input only,
+ * no ANSI rendering. The emulator control replaces that pair in the SAME seam - {@code
+ * SessionDetailsView.chooseAndOpenTerminal} still calls {@link #start} (background, create + WS
+ * connect) and {@link #open} (UI thread, build the window) unchanged.
  *
  * <p>Lifecycle: {@link #start} creates the PTY and connects the stream (BLOCKING - run it on a
  * background job; safe under {@link com.opencode.ide.ui.internal.ViewLoadSupport}'s retries: a
  * failed attempt removes the PTY it created and no pane exists yet); {@link #open} runs on the UI
- * thread, attaches the renderer (output that arrived meanwhile is buffered by the {@link PtyLink}
- * and flushed in order) and closes the link when the pane is closed - socket close + PTY removal
- * exactly once.
+ * thread, builds the window with the control (output that arrived meanwhile is buffered by the
+ * {@link PtyLink} and flushed in order when the connector attaches its renderer) and closes the
+ * link when the pane is disposed - socket close + PTY removal exactly once. When the service is
+ * down, {@link #start} throws and the view's error callback shows the notice - no pane, no fake
+ * terminal.
  */
 public final class InteractiveTerminalDialog {
 
-  /** Output characters kept in the pane (bounded like the console watermarks). */
-  private static final int OUTPUT_LIMIT = 256 * 1024;
-
   private final Shell shell;
-  private final Text output;
-  private final Text input;
+  private final ITerminalViewControl control;
   private final PtyLink link;
 
   /** One connected terminal: the link the pane renders/drives plus its id for status lines. */
   public record Terminal(String ptyId, PtyLink link) {}
 
-  private InteractiveTerminalDialog(Shell shell, Text output, Text input, PtyLink link) {
+  private InteractiveTerminalDialog(Shell shell, ITerminalViewControl control, PtyLink link) {
     this.shell = shell;
-    this.output = output;
-    this.input = input;
+    this.control = control;
     this.link = link;
   }
 
@@ -75,15 +74,37 @@ public final class InteractiveTerminalDialog {
    */
   public static Terminal start(OpencodeClient client, String sessionId, String title)
       throws OpencodeException {
+    return start(client, sessionId, title, null);
+  }
+
+  /**
+   * Same, with a caller-chosen shell (T-285's picker over {@code GET /api/config/shell}): a
+   * non-blank {@code shellPath} is spawned verbatim; {@code null}/blank keeps the automatic default
+   * (the first acceptable shell from the shell config, else the platform default - see {@link
+   * #shellCommand}).
+   *
+   * @param client the server connection
+   * @param sessionId the owning session; its working directory becomes the PTY cwd when known
+   * @param title pane title / PTY title ({@code null} falls back to "terminal")
+   * @param shellPath the shell executable to spawn ({@code null} = the automatic default)
+   * @return the connected terminal
+   * @throws OpencodeException create/connect failures - a PTY created before a failed connect is
+   *     removed here, so the caller's retry cannot leak one
+   */
+  public static Terminal start(
+      OpencodeClient client, String sessionId, String title, String shellPath)
+      throws OpencodeException {
     String paneTitle = (title == null || title.isBlank()) ? "terminal" : title;
     String cwd = sessionDirectory(client, sessionId);
-    Map<String, Object> created = client.createPty(shellCommand(client), List.of(), cwd, paneTitle);
+    String shell = (shellPath == null || shellPath.isBlank()) ? shellCommand(client) : shellPath;
+    Map<String, Object> created = client.createPty(shell, List.of(), cwd, paneTitle);
     Object idValue = created.get("id");
     String ptyId = (idValue == null) ? null : String.valueOf(idValue);
     if (ptyId == null || ptyId.isBlank()) {
       throw new OpencodeException("opencode POST /api/pty succeeded without a pty id");
     }
     PtyLink link = new PtyLink();
+    link.resizer(size -> updateQuietly(client, ptyId, size));
     try {
       PtyStream stream = client.connectPty(ptyId, link);
       link.attach(stream, () -> removeQuietly(client, ptyId));
@@ -112,27 +133,31 @@ public final class InteractiveTerminalDialog {
     String paneTitle = (title == null || title.isBlank()) ? terminal.ptyId() : title;
     shell.setText("Interactive terminal - " + paneTitle);
     GridLayout layout = new GridLayout(1, false);
-    layout.marginWidth = 6;
-    layout.marginHeight = 6;
+    layout.marginWidth = 0;
+    layout.marginHeight = 0;
     shell.setLayout(layout);
 
-    Text output =
-        new Text(shell, SWT.BORDER | SWT.MULTI | SWT.READ_ONLY | SWT.V_SCROLL | SWT.H_SCROLL);
-    output.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-
-    Label hint = new Label(shell, SWT.NONE);
-    hint.setText("Enter sends the line to the PTY (Ctrl+C interrupts); the answer streams above.");
-    hint.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-
-    Text input = new Text(shell, SWT.BORDER);
-    input.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+    PtyTerminalConnector connector = new PtyTerminalConnector(terminal.link());
+    // the emulator control builds its own widget tree inside the shell; it hands user keystrokes
+    // to the connector (PTY stdin) and renders PTY output the connector feeds it
+    ITerminalViewControl control =
+        TerminalViewControlFactory.makeControl(
+            new PaneListener(shell), shell, new ITerminalConnector[] {connector});
+    control.getRootControl().setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+    control.setCharset(StandardCharsets.UTF_8); // the WS transport delivers UTF-8 text frames
 
     InteractiveTerminalDialog dialog =
-        new InteractiveTerminalDialog(shell, output, input, terminal.link());
-    dialog.wire();
+        new InteractiveTerminalDialog(shell, control, terminal.link());
+    shell.addListener(
+        SWT.Dispose,
+        event -> {
+          terminal.link().close(); // socket close + PTY removal, exactly once
+          control.disposeTerminal();
+        });
     shell.setSize(900, 600);
     shell.open();
-    input.setFocus();
+    control.connectTerminal(); // wires the connector (renderer attach + CONNECTED), non-blocking
+    control.setFocus();
     return dialog;
   }
 
@@ -143,55 +168,49 @@ public final class InteractiveTerminalDialog {
     return shell;
   }
 
-  /** Renderer, key routing and teardown - all on the UI thread (callers open on it). */
-  private void wire() {
-    link.renderer(this::append);
-    input.addSelectionListener(
-        new org.eclipse.swt.events.SelectionAdapter() {
-          @Override
-          public void widgetSelected(org.eclipse.swt.events.SelectionEvent event) {
-            submit();
-          }
-        });
-    input.addListener(
-        SWT.KeyDown,
-        event -> {
-          if ((event.stateMask & SWT.CTRL) != 0) {
-            // interrupt trio (Ctrl+C/D/Z) as raw stdin; local copy/paste bindings keep working
-            link.keystroke(PtyStdin.payload(null, event.character, true));
-          }
-        });
-    shell.addListener(
-        SWT.Dispose,
-        event -> link.close()); // pane closed: socket close + PTY removal, exactly once
+  /**
+   * @return the emulator control (tests/callers that need its state).
+   */
+  public ITerminalViewControl control() {
+    return control;
   }
 
-  /** Enter: clear the input line and send {@code line + CR} as one stdin frame. */
-  private void submit() {
-    String line = input.getText();
-    input.setText("");
-    link.keystroke(PtyStdin.encode(line) + "\r");
-  }
+  /**
+   * The pane's control listener: title changes from the PTY (OSC sequences) rename the window;
+   * state changes are visible in the terminal itself (the link's closed/error notices render as
+   * text), so they need no extra chrome.
+   */
+  private static final class PaneListener implements ITerminalListener {
 
-  /** Appends one output chunk (WS thread -> UI thread, ordered; bounded buffer). */
-  private void append(String text) {
-    Display display = Display.getDefault();
-    if (display == null || display.isDisposed() || output.isDisposed()) {
-      return;
+    private final Shell shell;
+
+    PaneListener(Shell shell) {
+      this.shell = shell;
     }
-    display.asyncExec(
-        () -> {
-          if (output.isDisposed()) {
-            return;
-          }
-          StringBuilder next = new StringBuilder(output.getText());
-          next.append(text);
-          if (next.length() > OUTPUT_LIMIT) {
-            next.delete(0, next.length() - OUTPUT_LIMIT);
-          }
-          output.setText(next.toString());
-          output.setTopIndex(output.getLineCount() - 1);
-        });
+
+    @Override
+    public void setState(TerminalState state) {
+      // rendered in the terminal text by the link's notices - nothing to mirror
+    }
+
+    @Override
+    public void setTerminalSelectionChanged() {
+      // no menu bar wired to the selection - nothing to do
+    }
+
+    @Override
+    public void setTerminalTitle(String title, TerminalTitleRequestor requestor) {
+      Display display = shell.getDisplay();
+      if (display.isDisposed() || shell.isDisposed() || title == null || title.isBlank()) {
+        return;
+      }
+      display.asyncExec(
+          () -> {
+            if (!shell.isDisposed()) {
+              shell.setText("Interactive terminal - " + title);
+            }
+          });
+    }
   }
 
   /**
@@ -260,5 +279,39 @@ public final class InteractiveTerminalDialog {
             "pty-cleanup");
     cleanup.setDaemon(true);
     cleanup.start();
+  }
+
+  /**
+   * Sends one resize ({@code PUT /api/pty/{id}}) OFF the emulator's size-callback thread - the SWT
+   * resize source must never block on a REST round trip (failures are logged, never thrown; a
+   * failed resize only means the shell keeps the previous size).
+   */
+  private static void updateQuietly(OpencodeClient client, String ptyId, PtyLink.Size size) {
+    Thread resize =
+        new Thread(
+            () -> {
+              try {
+                client.updatePty(ptyId, size.rows(), size.cols());
+              } catch (Exception e) {
+                com.opencode.ide.ui.internal.UiActivator.getDefault()
+                    .getLog()
+                    .log(
+                        new org.eclipse.core.runtime.Status(
+                            org.eclipse.core.runtime.Status.WARNING,
+                            com.opencode.ide.ui.internal.UiActivator.PLUGIN_ID,
+                            "Failed to resize pty "
+                                + ptyId
+                                + " to "
+                                + size.rows()
+                                + "x"
+                                + size.cols()
+                                + ": "
+                                + e.getMessage(),
+                            e));
+              }
+            },
+            "pty-resize");
+    resize.setDaemon(true);
+    resize.start();
   }
 }

@@ -36,7 +36,7 @@ Different questions have different doors:
 
 ## What is in here
 
-92 files: **70 Markdown documents** (65 at this level, 5 under
+93 files: **71 Markdown documents** (66 at this level, 5 under
 `docs/requirements/`) plus 22 support files - 20 `opencode-v2-surface-*.txt`
 API snapshots kept beside the adoption matrix for diff history (newest:
 `docs/opencode-v2-surface-2.5.1.txt`), the one-line fleet-era marker
@@ -51,15 +51,16 @@ API snapshots kept beside the adoption matrix for diff history (newest:
 | Stage-pipeline records | 2 | the requirements and design records of the stage pipeline itself (see [The stage-pipeline records](#the-stage-pipeline-records)) |
 | Single-ticket records | 3 | one-stage V records that never grew a family (see [Single-ticket records](#single-ticket-records)) |
 | Requirements records | 5 | older requirements definitions, kept under `docs/requirements/` |
-| Dated records | 6 | evidence written on a specific date; read as history (see [Dated records](#dated-records)) |
+| Dated records | 7 | evidence written on a specific date; read as history (see [Dated records](#dated-records)) |
 | The adoption matrix | 1 | `docs/opencode-v2-adoption.md` plus its 20 API snapshots |
 | The changelog | 1 | `docs/HISTORY.md` |
 | Retired fleet set | 4 | pointers left behind by the fleet's removal (see [Retired fleet documents](#retired-fleet-documents)) |
 
 (The Phase-A audit of 2026-11-26 counted 64 prose docs; re-counting with
-`git ls-files docs` gives 70 Markdown files, and the audit's own buckets sum to
-331 of the 332 tracked Markdown files in the repository - one file sat outside
-its map. This index covers all 70.)
+`git ls-files docs` gave 70 Markdown files then, and the audit's own buckets
+summed to 331 of the 332 tracked Markdown files in the repository then - one
+file sat outside its map. This index covers every file the directory holds
+now.)
 
 ## How to read a V record
 
@@ -262,6 +263,10 @@ were true of the tree on that day, and later tickets may have overtaken them:
   intake boundary by role; still cited as a governing definition.
 - `docs/research-epic-decomposition-2026-11.md` - research into epic
   decomposition across Scrum/SAFe/Jira/GitLab/GitHub.
+- `docs/phase4-trial-findings-register.md` - the Phase-4 MarkdownViewer
+  trial's harness findings (2026-11-27 to 2026-11-30), consolidated from the
+  store register T-264 with each finding's disposition, split tickets and
+  fixes; the store ticket stays the live register this file summarizes.
 
 ## The adoption matrix
 

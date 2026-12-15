@@ -1,19 +1,26 @@
 package com.opencode.ide.client.model;
 
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
- * The TUI's context-usage NUMBERS and the two wording dialects over them (T-151's shared seam, so
- * the chat status strip and the Session Details Context block can never drift apart).
+ * The context-usage NUMBERS the two Eclipse surfaces render and the two wording dialects over them
+ * (T-151's shared seam, so the chat status strip and the Session Details Context block can never
+ * drift apart).
  *
- * <p>{@link #compute(List, Map)} is the port of the TUI's {@code util/session.ts contextUsage}
- * (probed against the TUI source 2026-11-16): the LAST assistant step that carries usage, at or
- * after the newest completed compaction, with all five token fields summed; {@code percent} =
- * {@code round(tokens / limit.context)} of the matched model's {@code limit}. Zero-sum usage or
- * nothing qualifying returns {@code null} - both TUI surfaces then HIDE (the footer drops the
- * segment, the sidebar block only shows when the session cost &gt; 0, {@code context.tsx:21}).
+ * <p>The numbers are SERVER truth since T-292: {@link #compute(SessionContextUsage)} maps the
+ * {@code experimental.session.contextUsage} route ({@code GET /api/experimental/session/{id}/
+ * context/usage}, live-probed 2026-12-15 at 2.5.1) - {@code tokens} = {@code window.measured} (the
+ * last step's provider prompt: what the context actually holds), {@code percent} = {@code
+ * round(measured / window.limit * 100)}. Until then this class PORTED the TUI's {@code
+ * util/session.ts contextUsage} (last assistant step after the newest completed compaction, five
+ * token fields summed, percent of the matched model's {@code limit.context}); the TUI still derives
+ * that way client-side, but upstream's companion consumer (the Rune side-panel, PR #2521) already
+ * reads the same server route - the strict policy (adopt the server capability, never reinvent)
+ * decided. On the probed session the sources differ by -745 tokens (-0.1%: exactly {@code
+ * lastOutput + lastReasoning}, which the five-field sum adds but the prompt does not contain) with
+ * the SAME rounded percent (78%). Measured {@code <= 0} or an unusable payload returns {@code null}
+ * - both surfaces then HIDE (the footer drops the segment, the sidebar block only shows when the
+ * session cost &gt; 0, {@code context.tsx:21}).
  *
  * <p>Two dialects render the same {@link Usage}, exactly as the TUI does:
  *
@@ -35,56 +42,25 @@ public final class ContextUsage {
   public record Usage(long tokens, Long percent) {}
 
   /**
-   * The TUI's {@code contextUsage} port: last assistant step with usage after the newest completed
-   * compaction; five token fields summed; percent of the model's {@code limit.context}; {@code
-   * null} when nothing qualifies or the newest usage sums to zero (the TUI hides, no fall-through
-   * to older steps).
+   * The SERVER's context numbers as the seam's {@link Usage} (T-292): {@code tokens} = {@code
+   * window.measured}, {@code percent} = {@code round(measured / window.limit * 100)}. {@code null}
+   * when the payload is unusable or {@code measured <= 0} (nothing counted yet - the TUI hides);
+   * the percent is omitted when the server resolved no limit ({@code window.limit <= 0} - the TUI's
+   * unknown-model shape: value without percent).
    */
-  public static Usage compute(List<ChatEntry> entries, Map<String, Long> limits) {
-    if (entries == null || entries.isEmpty()) {
+  public static Usage compute(SessionContextUsage usage) {
+    if (usage == null || usage.window() == null) {
       return null;
     }
-    int start = 0;
-    for (int i = entries.size() - 1; i >= 0; i--) {
-      ChatEntry entry = entries.get(i);
-      if (entry == null) {
-        continue;
-      }
-      if (entry.isCompaction()
-          && entry.compaction() != null
-          && "completed".equals(entry.compaction().status())) {
-        start = i + 1; // only assistant steps AFTER the newest completed compaction count
-        break;
-      }
+    long measured = usage.window().measured();
+    if (measured <= 0) {
+      return null;
     }
-    for (int i = entries.size() - 1; i >= start; i--) {
-      ChatEntry entry = entries.get(i);
-      if (entry == null || entry.info() == null || !"assistant".equals(entry.info().role())) {
-        continue;
-      }
-      Session.Tokens tokens = entry.info().tokens();
-      if (tokens == null) {
-        continue; // the TUI skips assistants without usage
-      }
-      long sum =
-          tokens.input()
-              + tokens.output()
-              + tokens.reasoning()
-              + (tokens.cache() == null ? 0 : tokens.cache().read() + tokens.cache().write());
-      if (sum <= 0) {
-        return null; // TUI: tokens <= 0 -> undefined -> hidden (no fall-through to older steps)
-      }
-      Long limit =
-          limits == null
-              ? null
-              : limits.get(entry.info().providerId() + "/" + entry.info().modelId());
-      if (limit == null || limit <= 0) {
-        return new Usage(
-            sum, null); // percent omitted exactly like the TUI when the model is unknown
-      }
-      return new Usage(sum, Math.round(sum / (double) limit * 100));
+    long limit = usage.window().limit();
+    if (limit <= 0) {
+      return new Usage(measured, null);
     }
-    return null;
+    return new Usage(measured, Math.round(measured / (double) limit * 100));
   }
 
   /**

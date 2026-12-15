@@ -63,6 +63,9 @@ public record ServerSelection(
       client.deleteSession(session.id());
     } else {
       client.abortSession(session.id());
+      // T-300: the same abort operation reclaims the session's in-flight shells (the interrupt
+      // stops only the agent loop; the command's process tree survives it - live-proven, T-289)
+      client.reclaimSessionShells(session.id(), session.directory());
     }
   }
 }

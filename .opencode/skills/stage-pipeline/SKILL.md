@@ -29,12 +29,18 @@ test-requirements — run steps 1-4b, then step 5 once.
 **Pass preamble - reconcile (S-2, DS-004):** before the stage loop,
 classify every claimed ticket over the spawn ledger (your own bookkeeping:
 one entry per spawn of this steward lifetime, `completed` set on the
-child's completion report) and the job list (W13) - lifetime-scoped
+child's completion report) and the job list. The job list is read with
+`opencode api get /api/experimental/job` (W13; the pinned contract op
+`experimental.job.list`, live since 2.2.6 - the CLI resolves the port and
+authenticates itself, the GET is read-only, and the answer is a
+`{data:[...]}` envelope of rows keyed by the child session `id` /
+`childSessionID` with `status`; an entry's job counts as live when a
+matching row with status `running` is present) - lifetime-scoped
 classification, no time-based staleness bound:
 
 - **in flight** - assignee in the `ticker-v:<ticketId>` namespace AND the
-  ledger entry's job is live in the job list: skip; it counts toward the
-  cap.
+  ledger entry's job is live in the job list (the route above): skip; it
+  counts toward the cap.
 - **dead child** (ledger entry, job absent from the job list, no completion
   report) or **orphaned** (assignee in the namespace, no ledger entry):
   `task_release`, re-plan, re-claim under the cap. After a restart the
@@ -46,8 +52,9 @@ classification, no time-based staleness bound:
 Two hard lines hold by construction: orphans are released on the first
 pass that observes them (never silently `in-progress` forever), and
 release happens only when no live child of any lifetime can still be
-executing (never double-spawn). Conservative fallback: job list
-unavailable → every ledger entry without a completion report counts as
+executing (never double-spawn). Conservative fallback: the route read
+fails (the `opencode api get` call errors or answers nothing parseable) →
+every ledger entry without a completion report counts as
 live - reconciliation may under-release, never double-spawn; stragglers
 resolve when the surface recovers. Re-check the liveness sweep at steps 4b
 and 5.
@@ -89,8 +96,10 @@ store read) and E4 (this skill), nothing else (autonomy-spectrum design
   because a clock ran out, AD-4), engine verdicts land, and step 6 closes
   the record with a digest line naming the horizon end. Then the steward
   disarms as the pass's last act - the durable disable this skill documents
-  (`.harness/ticker-state.json` `enabled: false` + delete the `ticker-v`
-  schedules) - so the watchdog cannot re-arm a horizon-ended run; the digest
+  (`ticker-setup.ps1 -Disable`: pause the `ticker-v` automation record(s);
+  the record's own `paused` status is the disarm, retired file flag gone,
+  T-293) - so the watchdog cannot re-arm a horizon-ended run (it re-arms
+  against neither a paused nor an absent record); the digest
   records the ACTUAL disarm time - a late disarm is visible, never silent.
   A missed disarm (steward session died first) → the next pass disarms;
   precision is schedule-tick-granular (AD-4's recorded trade-off).
@@ -246,7 +255,7 @@ Per stage:
    `ticker-v:<ticketId>` - the ticker's reserved claim namespace (DS-001);
    peer sessions claim under their own identities and never into it.
    Count before every spawn: ledger entries whose child job is live in the
-   job list, counting BOTH workers and reviewers; a child stops counting
+   job list (the reconcile preamble's route), counting BOTH workers and reviewers; a child stops counting
    on its completion report. Record every spawn in the ledger and mark the
    entry `completed` on the child's completion report; spawn failure after
    a successful claim → release the claim immediately. Never spawn two
@@ -394,7 +403,9 @@ product define done.
   down pauses the pipeline - schedules are bound to sessions on the running
   service and die with it. Resume after boot = re-run `ticker-setup.ps1`
   alone (its own parameter surface; the store is the memory,
-  nothing else needs re-arming). A fresh `deploy-dev.ps1` also kills the
+  nothing else needs re-arming). A DISARMED ticker needs nothing after boot:
+  its paused record (or no record at all) is the durable disable - nothing
+  re-arms it (T-293). A fresh `deploy-dev.ps1` also kills the
   live `tasks` server (jar replaced under it) - reconnect via
   `POST /api/experimental/mcp/tasks/connect?location[directory]=<repo>`.
 - **Re-arm binding (DS-002):** on a LIVE re-arm (the `ticker-v` schedule
@@ -412,8 +423,15 @@ product define done.
   T-052 cycling eats session-bound schedules stochastically, so a bare
   `ticker-setup.ps1` arming is NOT durable. The self-healing layer:
   `.harness/ticker-watchdog.ps1` (a scheduled task, every 5 min, survives
-  reboots) reconciles the ticker-v schedule with the
-  desired-state flag `.harness/ticker-state.json` (`{"enabled": true|false}`).
+  reboots) reconciles the ticker-v schedule with the records themselves -
+  ONE call, `GET /api/experimental/automation?directory=<repo>`: status
+  `active` = armed, `paused` (or absent) = disarmed - one source of truth
+  since T-293 (the retired `.harness/ticker-state.json` flag is gone;
+  probed 2026-12-15: a paused record survives a serve kill+respawn and the
+  list reports `paused`, so the disable is host-cycle-durable; the
+  sessionless-shell re-probe the same day still answered `400 "A shell
+  action needs a session"` + `403 "Permission denied: shell"`, so the
+  watchdogs stay schtasks tasks rather than shell automations).
   **Nothing machine-specific is hardcoded (T-223)** - the watchdog derives what
   it drives, so the same file works in any checkout/machine: the repo root is
   the script's own git root (the `ticker-setup.ps1:70-80` pattern), the base
@@ -424,9 +442,14 @@ product define done.
   repo to `<yourrepo>TickerWatchdog`; register it under the derived name.
   `-Repo` / `-BaseUrl` / `-TaskName` override any of the three, and `-DryRun`
   prints the resolved triple plus the ready-to-run `schtasks` registration
-  command without reading state or touching the service. ENABLE: set the flag
-  true + run `ticker-setup.ps1` (the watchdog re-arms
-  within 5 min if the cycling eats the schedule). DISABLE: set the flag
-  false + delete every ticker-v schedule + terminate the ticker-v sessions
-  (the durable disable - the watchdog will not re-arm against a false flag).
+  command without reading state or touching the service. ENABLE: run
+  `ticker-setup.ps1` (the watchdog re-arms within 5 min if the cycling kills
+  the steward session under an active record). DISABLE: `ticker-setup.ps1
+  -Disable` (pause the ticker-v record(s) - the durable disable; nothing
+  re-arms against a paused or an absent record). One accepted trade, stated:
+  a record the cycling eats ENTIRELY stays gone - no file re-creates an
+  armed schedule; re-arming is the owner's explicit act.
+  `ticker-setup.ps1 -RunNow` fires one tick on demand
+  (`experimental.automation.run`, 2.4.5; refused by the service for a paused
+  record) and `-Status` lists the records read-only.
   The watchdog logs to `.harness/ticker-watchdog.log`.

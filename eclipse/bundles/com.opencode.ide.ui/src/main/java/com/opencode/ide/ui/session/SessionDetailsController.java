@@ -9,10 +9,10 @@ import com.opencode.ide.client.model.ChatMessageInfo;
 import com.opencode.ide.client.model.ChatPart;
 import com.opencode.ide.client.model.ConfigInfo;
 import com.opencode.ide.client.model.ContextUsage;
-import com.opencode.ide.client.model.Model;
 import com.opencode.ide.client.model.ProviderList;
 import com.opencode.ide.client.model.Session;
 import com.opencode.ide.client.model.SessionStatus;
+import com.opencode.ide.client.model.ShellExecutable;
 import com.opencode.ide.client.model.SkillInfo;
 import com.opencode.ide.ui.model.PendingQuestions;
 import com.opencode.ide.ui.model.SessionQuestions;
@@ -467,6 +467,22 @@ public final class SessionDetailsController {
   }
 
   /**
+   * T-285: the shells the service discovered ({@code GET /api/config/shell}, a BARE array of {@code
+   * path}/{@code name}/{@code acceptable}) - the terminal/shell picker's data; the first acceptable
+   * entry is the spawn default. Empty on failure or on an older server without the route (404 reads
+   * as empty in the verb) - the picker then never opens and the terminal spawns with the automatic
+   * default (the pre-T-285 behavior).
+   */
+  public List<ShellExecutable> shells() {
+    try {
+      List<ShellExecutable> shells = clientSupplier.get().getShellConfig();
+      return shells == null ? List.of() : shells;
+    } catch (com.opencode.ide.client.OpencodeException | RuntimeException e) {
+      return List.of();
+    }
+  }
+
+  /**
    * U-046 slice 2: activate ("attach") a skill on this session (EXPERIMENTAL {@code POST
    * .../session/{id}/skill}); the server appends a {@code skill} message and resumes.
    */
@@ -708,17 +724,18 @@ public final class SessionDetailsController {
   }
 
   /**
-   * T-151: the TUI sidebar's Context block (verbatim wording) computed from the session's ASSEMBLED
-   * CONTEXT ({@code getSessionContext}) + the model catalog's {@code limit.context} + the session's
-   * own cost - the same {@link ContextUsage} numbers the chat status strip renders, so the two
-   * surfaces can never drift. Hidden ({@code null}) when there is no usage AND nothing was spent
-   * ({@code context.tsx:21}); any failure hides it too: telemetry must never break the view.
+   * T-151: the TUI sidebar's Context block (verbatim wording) - since T-292 the numbers are SERVER
+   * truth ({@code getSessionContextUsage}: {@code window.measured} / {@code window.limit} in one
+   * GET; until then the TUI-port ran over the assembled context + the model catalog's {@code
+   * limit.context} join) + the session's own cost - the same {@link ContextUsage} numbers the chat
+   * status strip renders, so the two surfaces can never drift. Hidden ({@code null}) when there is
+   * no usage AND nothing was spent ({@code context.tsx:21}); any failure hides it too: telemetry
+   * must never break the view.
    */
   private SessionDetails.ContextBlock contextBlock(Session self) {
     try {
       OpencodeClient client = clientSupplier.get();
-      ContextUsage.Usage usage =
-          ContextUsage.compute(client.getSessionContext(sessionId), contextLimits(client));
+      ContextUsage.Usage usage = ContextUsage.compute(client.getSessionContextUsage(sessionId));
       Double spent = (self == null) ? null : self.cost();
       boolean spentSomething = spent != null && spent > 0;
       if (usage == null && !spentSomething) {
@@ -730,25 +747,6 @@ public final class SessionDetailsController {
           ContextUsage.spentLine(spent));
     } catch (Exception e) {
       return null;
-    }
-  }
-
-  /**
-   * T-151: {@code "providerId/modelId" -> limit.context} from the model catalog for the percent
-   * line; empty on any failure (the block then shows tokens/spent without a percent, like the TUI
-   * when the model is unknown).
-   */
-  private static Map<String, Long> contextLimits(OpencodeClient client) {
-    try {
-      Map<String, Long> limits = new java.util.HashMap<>();
-      for (Model model : client.getModels(null)) {
-        if (model != null && model.limit() != null && model.limit().context() > 0) {
-          limits.put(model.providerID() + "/" + model.id(), model.limit().context());
-        }
-      }
-      return limits;
-    } catch (Exception e) {
-      return Map.of();
     }
   }
 

@@ -9,9 +9,11 @@ import com.opencode.ide.core.OpencodeConnection;
 import com.opencode.ide.ui.internal.Refreshable;
 import com.opencode.ide.ui.internal.UiActivator;
 import com.opencode.ide.ui.internal.ViewLoadSupport;
+import com.opencode.ide.ui.model.FilePreview;
 import com.opencode.ide.ui.model.RepoTree;
 import com.opencode.ide.ui.model.SearchResults;
 import com.opencode.ide.ui.model.SearchResults.Row;
+import com.opencode.ide.ui.session.TextDialog;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -57,6 +59,11 @@ import org.eclipse.ui.part.ViewPart;
  * and a transient {@code Loading…} placeholder stands in until the page arrives. All
  * formatting/merging logic lives in the SWT-free {@link RepoTree} / {@link SearchResults} (tested
  * in {@code com.opencode.ide.ui.tests}).
+ *
+ * <p>The context menu's "Preview content" action is the consumer of the client's {@code
+ * getFileContent} (v2 {@code GET /api/fs/read/<path>}, scoped like the tree/search calls): the
+ * content loads in a background job and shows read-only in a {@link TextDialog}, size-capped and
+ * binary-refused by the SWT-free {@link FilePreview}.
  */
 public class RepoView extends ViewPart implements Refreshable {
 
@@ -93,7 +100,7 @@ public class RepoView extends ViewPart implements Refreshable {
     setTitleToolTip(
         "Workspace file tree and fuzzy file search. "
             + "Enter runs the search; \"Show Tree\" restores the tree. "
-            + "Double-click copies a path.");
+            + "Double-click copies a path; the context menu previews a file's content.");
 
     Composite outer = new Composite(parent, SWT.NONE);
     GridLayout outerLayout = new GridLayout(1, false);
@@ -210,11 +217,23 @@ public class RepoView extends ViewPart implements Refreshable {
           }
         });
 
-    // context menu: copy the selected row's path (same behavior as double-click)
+    // context menu: preview a file row's content, copy the selected row's path
     MenuManager menu = new MenuManager();
     menu.setRemoveAllWhenShown(true);
     menu.addMenuListener(
         manager -> {
+          Action previewAction =
+              new Action("Preview content") {
+                @Override
+                public void run() {
+                  String path = selectedFile();
+                  if (path != null) {
+                    previewContent(path);
+                  }
+                }
+              };
+          previewAction.setEnabled(selectedFile() != null);
+          manager.add(previewAction);
           Action copyPathAction =
               new Action("Copy path") {
                 @Override
@@ -245,6 +264,28 @@ public class RepoView extends ViewPart implements Refreshable {
             ? structured.getFirstElement()
             : null;
     if (first instanceof FileNode node) {
+      return node.path() == null || node.path().isBlank() ? null : node.path();
+    }
+    if (first instanceof Row row) {
+      return row.path() == null || row.path().isBlank() ? null : row.path();
+    }
+    return null;
+  }
+
+  /**
+   * The selected row's path when it names a FILE (a non-directory tree node or a search result
+   * row), or {@code null} - the preview only reads files.
+   */
+  private String selectedFile() {
+    if (viewer == null || viewer.getControl().isDisposed()) {
+      return null;
+    }
+    Object selection = viewer.getStructuredSelection();
+    Object first =
+        (selection instanceof IStructuredSelection structured)
+            ? structured.getFirstElement()
+            : null;
+    if (first instanceof FileNode node && !node.isDirectory()) {
       return node.path() == null || node.path().isBlank() ? null : node.path();
     }
     if (first instanceof Row row) {
@@ -444,6 +485,34 @@ public class RepoView extends ViewPart implements Refreshable {
     UiActivator.getDefault()
         .getLog()
         .log(new Status(Status.ERROR, UiActivator.PLUGIN_ID, "Repo view load failed", e));
+  }
+
+  // ---------- preview (the getFileContent consumer) ----------
+
+  /**
+   * Fetches the file's raw content ({@code GET /api/fs/read/<path>?location[directory]=…} - the
+   * same {@link #scopeDir} scoping as the tree and search loads) in a background job and shows it
+   * read-only in a {@link TextDialog}; {@link FilePreview} caps the size and refuses binary content
+   * before anything renders.
+   */
+  private void previewContent(String path) {
+    setContentDescription("Previewing '" + path + "'...");
+    ViewLoadSupport.load(
+        "Previewing " + path,
+        () -> {
+          OpencodeClient client = primaryClient(ConnectionsManager.getDefault());
+          return FilePreview.of(path, client.getFileContent(path, scopeDir(client)));
+        },
+        preview -> {
+          if (viewer.getControl().isDisposed()) {
+            return;
+          }
+          setContentDescription("Previewed '" + preview.path() + "'");
+          new TextDialog(
+                  getSite().getShell(), "File preview: " + preview.path(), preview.document())
+              .open();
+        },
+        this::showError);
   }
 
   // ---------- clipboard ----------

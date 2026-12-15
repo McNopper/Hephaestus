@@ -210,7 +210,7 @@ records the mapping and the pass-through rationale — not new structure:
 | §4 the tick algorithm (SCAN → BLOCKED → DONE → READY → CLOSE) | M2's fixed procedure (a module with no decisions) | "Determinism is the point" [DSG §4]; the architecture adds only the module boundary and E1 |
 | §5 fulfillment (narrow brief, cap, lane serialization, no isolation) | M3 + edge E4 + AD-004/AD-005/AD-007 | Admission and brief semantics are decided; E4 encodes them as exactly one directed edge |
 | §6 stage skills (one common skill, parameterized per stage) | M5 + edges E5/E6 | "One process, ten parameterizations — not ten divergent copies" [DSG §6] — a static knowledge layer, not a runtime actor |
-| §7 artifacts (artifacts store W12 or repo-path fallback) | M1's artifact index + carried references (FR-020) | "The ticket's artifact list stays the store-side index" [DSG §7]; ref shape is a local setting, not structure |
+| §7 artifacts (repo-path refs on the ticket's artifact list: the operative path; the artifacts store W12 landed upstream with NO consumer here — not adopted) | M1's artifact index + carried references (FR-020) | "The ticket's artifact list stays the store-side index" [DSG §7]; ref shape is not structure — the opt-in flag for W12 is the local setting (per D-004), and it is unused |
 | §8 the verdict (`in-review` by worker; engine-only `done`) | M4 + E3/E7 + AD-003 | The verdict model is decided; M4 owns it; the architecture states it as an unreachable-transition rule |
 
 ## D-point evidence flows through the architecture

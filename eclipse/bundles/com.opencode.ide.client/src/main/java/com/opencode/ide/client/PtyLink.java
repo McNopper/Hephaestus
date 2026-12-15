@@ -3,8 +3,9 @@ package com.opencode.ide.client;
 import java.util.function.Consumer;
 
 /**
- * The live link behind one interactive terminal console (T-201): routes PTY output to a renderer,
- * keystrokes to the transport, and owns the single teardown (WebSocket close + PTY removal).
+ * The live link behind one interactive terminal console (T-201; resize channel T-286): routes PTY
+ * output to a renderer, keystrokes to the transport, terminal size reports to the PTY update
+ * consumer, and owns the single teardown (WebSocket close + PTY removal).
  *
  * <p>Threading: keystrokes arrive on the UI thread, {@link PtyStream.Listener} callbacks on the
  * transport thread - every shared field is guarded by one lock. Ordering: output that arrives
@@ -27,6 +28,9 @@ public final class PtyLink implements PtyStream.Listener {
   private PtyStream stream;
   private Runnable teardown;
   private boolean closed;
+
+  /** The PTY update consumer (resize channel); {@code null} until wired (guarded by lock). */
+  private java.util.function.Consumer<Size> resizer;
 
   public PtyLink() {}
 
@@ -88,6 +92,42 @@ public final class PtyLink implements PtyStream.Listener {
     }
     target.sendInput(payload);
   }
+
+  /**
+   * Wires the PTY update consumer (T-286's resize channel): the pane calls {@link #resize} from the
+   * emulator's size callback; the consumer makes it a {@code PUT /api/pty/{id}} resize - off the
+   * callback thread (a REST call must never block the SWT resize source). Set once, next to the
+   * teardown wiring in {@code start} where the client is in scope.
+   *
+   * @param target the consumer of one size report ({@code null} clears it)
+   */
+  public void resizer(java.util.function.Consumer<Size> target) {
+    synchronized (lock) {
+      this.resizer = target;
+    }
+  }
+
+  /**
+   * Routes one terminal size report to the wired consumer - dropped when the link already ended or
+   * nothing is wired (never throws at the resize source; the consumer itself must not block: it
+   * offloads the REST round trip).
+   *
+   * @param rows the terminal height in lines
+   * @param cols the terminal width in columns
+   */
+  public void resize(int rows, int cols) {
+    java.util.function.Consumer<Size> target;
+    synchronized (lock) {
+      if (closed || resizer == null) {
+        return;
+      }
+      target = resizer;
+    }
+    target.accept(new Size(rows, cols));
+  }
+
+  /** One terminal size report - the PTY update route's {@code rows}/{@code cols} pair. */
+  public record Size(int rows, int cols) {}
 
   /** The transport delivered raw PTY output. */
   @Override

@@ -265,6 +265,16 @@ public interface OpencodeClient {
     throw new UnsupportedOperationException("listPlugins");
   }
 
+  /**
+   * {@code GET /api/credential} - the server's stored credentials (T-288). The summaries carry no
+   * secret material: the wire entries' {@code value} object (the live OAuth/key payload) is
+   * deliberately not mapped - see {@link com.opencode.ide.client.model.CredentialSummary}.
+   */
+  default java.util.List<com.opencode.ide.client.model.CredentialSummary> listCredentials()
+      throws OpencodeException {
+    throw new UnsupportedOperationException("listCredentials");
+  }
+
   /** {@code PATCH /api/credential/{id}} - relabel a credential (body {@code {label}}). */
   default void renameCredential(String credentialId, String label) throws OpencodeException {
     throw new UnsupportedOperationException("renameCredential");
@@ -307,6 +317,17 @@ public interface OpencodeClient {
   /** {@code DELETE /api/pty/{id}} - remove a PTY session. */
   default void removePty(String ptyId) throws OpencodeException {
     throw new UnsupportedOperationException("removePty");
+  }
+
+  /**
+   * {@code PUT /api/pty/{id}} (operationId {@code pty.update}) - title/resize only; stdin rides the
+   * {@link #connectPty} WebSocket. Body per the pinned 2.5.1 schema (T-287-probe-openapi.json:
+   * {@code title} optional string, {@code size} object with required integer&gt;0 {@code
+   * rows}/{@code cols}, {@code additionalProperties:false}, no top-level required member) - a
+   * resize alone is a complete body. T-286.
+   */
+  default void updatePty(String ptyId, int rows, int cols) throws OpencodeException {
+    throw new UnsupportedOperationException("updatePty");
   }
 
   /**
@@ -378,15 +399,17 @@ public interface OpencodeClient {
   }
 
   /**
-   * The session's ASSEMBLED CONTEXT (v2 {@code GET /api/session/{id}/context}) as entries - T-151
-   * live probe 2026-11-16 (2.3.0): the route answers {@code {data:[contextItems]}} where every item
-   * is message-shaped (the same union {@code /message} serves; the first item is typically the kept
-   * compaction marker). Chronological like {@link #getMessages(String)}; an empty list on a server
-   * without the route is tolerated by callers (the Context block then hides). Default throws so
-   * test fakes stay minimal.
+   * The SERVER's context accounting for the session's active epoch ({@code GET
+   * /api/experimental/session/{id}/context/usage}, {@link
+   * com.opencode.ide.client.model.SessionContextUsage} for the consumed shape) - T-292 live probe
+   * 2026-12-15 (2.5.1): the route answers {@code {data:{sessionID, estimatedTotal,
+   * window:{measured, limit, ...}, ...}}} and 404s as {@code SessionNotFoundError} on an unknown id
+   * like every session route. Throws on failure - callers hide the context segment/block (the TUI
+   * hides too); default throws so test fakes stay minimal.
    */
-  default java.util.List<ChatEntry> getSessionContext(String sessionId) throws OpencodeException {
-    throw new UnsupportedOperationException("getSessionContext");
+  default com.opencode.ide.client.model.SessionContextUsage getSessionContextUsage(String sessionId)
+      throws OpencodeException {
+    throw new UnsupportedOperationException("getSessionContextUsage");
   }
 
   /**
@@ -753,9 +776,19 @@ public interface OpencodeClient {
     throw new UnsupportedOperationException("backgroundSession");
   }
 
-  /** {@code GET /api/shell} - the live shell tasks (v2's Shell tab). U-045/v2 parity. */
-  default List<com.opencode.ide.client.model.ShellTask> listShellTasks() throws OpencodeException {
+  /**
+   * {@code GET /api/shell?location[directory]=…} - the shell tasks scoped to {@code directory}
+   * (v2's Shell tab; unscoped, the shared service resolves the list for the server's cwd). T-300:
+   * the abort-reclamation enumeration surface.
+   */
+  default List<com.opencode.ide.client.model.ShellTask> listShellTasks(String directory)
+      throws OpencodeException {
     throw new UnsupportedOperationException("listShellTasks");
+  }
+
+  /** Unscoped variant (see {@link #listShellTasks(String)}). */
+  default List<com.opencode.ide.client.model.ShellTask> listShellTasks() throws OpencodeException {
+    return listShellTasks(null);
   }
 
   /** {@code GET /api/shell/:id/output} - a shell task's captured output tail. */
@@ -766,6 +799,39 @@ public interface OpencodeClient {
   /** {@code DELETE /api/shell/:id} - reap a finished shell task. */
   default void removeShellTask(String id) throws OpencodeException {
     throw new UnsupportedOperationException("removeShellTask");
+  }
+
+  /**
+   * T-300 tier-1 verb: forcibly terminates the process tree rooted at {@code pid} (a shell wrapper
+   * plus every descendant) and returns the number of terminated processes. The native subtree
+   * interrupt is NOT REST-reachable (the T-289 ruling), so the harness resolves and kills the tree
+   * itself, using the repo's established {@code destroyForcibly} mechanism (cf. {@code
+   * OpencodeServerLauncher.stop()}). Two layouts are covered (live-probed 2026-12-15): a live
+   * wrapper resolves via {@code descendants()}; an ALREADY-DEAD wrapper (the T-289 transcript-3
+   * layout - its work process survives as an orphan carrying the dead pid) resolves over the OS
+   * process table's raw ppid, since neither the JDK's {@code parent()} nor {@code taskkill /T /F}
+   * can follow ancestry through a dead root.
+   */
+  default int killProcessTree(long pid) {
+    throw new UnsupportedOperationException("killProcessTree");
+  }
+
+  /**
+   * T-300: post-abort reclamation - reclaims the aborted session's in-flight shell work. The REST
+   * interrupt ({@link #abortSession(String)}) stops only the agent loop; the command's process tree
+   * survives it (live-proven, T-289). This verb enumerates the shell records at {@code directory}
+   * ({@link #listShellTasks(String)}), selects EXACTLY the records whose {@code metadata.sessionID}
+   * equals {@code sessionId} (sessionless {@code metadata:{}} records are OUT of abort scope by
+   * design - a blanket directory kill is forbidden), tree-kills each selected record's wrapper pid
+   * via {@link #killProcessTree(long)} and removes each selected record that is still running via
+   * {@link #removeShellTask(String)}, logging one reclamation entry per reclaimed shell (session id
+   * + shell id + wrapper pid).
+   *
+   * @return the number of reclaimed shells (tree-kill terminated processes and/or a still-running
+   *     record removed).
+   */
+  default int reclaimSessionShells(String sessionId, String directory) throws OpencodeException {
+    throw new UnsupportedOperationException("reclaimSessionShells");
   }
 
   /** {@code GET /api/session/:id/inbox} - queued/steered pending prompts (v2's Alt+Enter queue). */

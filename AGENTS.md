@@ -202,7 +202,12 @@ is the operational flow):
 ready --claim--> in-progress --verify--> in-review --accept--> done
    (not-implemented = a DONE state reachable from any non-terminal state: decided not to build)
 paused = dependency wait: born paused while the basis is open; auto-resumes paused -> ready the
-   moment the basis completes (the pump); never claimed directly - only the resume path moves it
+   moment the basis completes (the pump; the same sweep also fires wherever the wait becomes
+   satisfied OUTSIDE the completion write - a basis re-point onto a terminal basis, and the
+   clear that restores a paused verdict whose basis completed while the hop sat chain-blocked,
+   T-278); a MANUAL park (setPaused) after the basis completed is a deliberate hold - only the
+   owner lifts it (manual-resume by design, T-278 corner a); never claimed directly - only the
+   resume path moves it
 blocked = a STATE (status:blocked + resume_to:str + blocker:str) that PROPAGATES UP the basis
    chain to the requirement; clearing walks back down to resume_to (fallback ready);
    direct ENTRY refuses done/not-implemented/paused (the setBlocked verb throws:
@@ -378,10 +383,10 @@ Concretely, the chat agent — the PO's **kickoff assistant** — can:
   this script stays the only arm/disarm mechanism and the chat/steward route
   stays the only human one: the sole other caller is
   `.harness/ticker-watchdog.ps1` (a Windows scheduled task, ~5 min), which
-  re-arms by invoking this same script - and only while
-  `.harness/ticker-state.json` has `enabled: true` with no active `ticker-v`
-  automation found anywhere (disable stays durable: nothing re-arms against a
-  false flag);
+  re-arms by invoking this same script - and only when a `ticker-v` automation
+  record is ACTIVE with a dead steward binding (disarm = `-Disable` pauses the
+  record - one source of truth since T-293; nothing re-arms against a paused
+  or absent record, so the disable survives host cycling);
 - **file intake tickets** (goal intake, U-105 flow): the PO posts
   **requirements and bugs** in chat - requirements become GOAL/requirements
   tickets (process rules land in the governing docs), bugs become

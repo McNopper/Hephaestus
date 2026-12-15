@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.AfterClass;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -215,6 +216,15 @@ public class HttpOpencodeClientComponentTest {
 
   private static final AtomicReference<String> bodyOverride = new AtomicReference<>();
 
+  /**
+   * Settable body served by the stub for {@code GET /api/shell} (T-300's abort-reclamation
+   * enumeration surface); {@code null} answers 404 like a stub without the route.
+   */
+  private static final AtomicReference<String> shellListBody = new AtomicReference<>();
+
+  /** Settable status the stub answers {@code DELETE /api/shell/:id} with (default 204). */
+  private static final AtomicInteger shellDeleteStatus = new AtomicInteger(204);
+
   @BeforeClass
   public static void startStub() throws IOException {
     server = com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -266,21 +276,6 @@ public class HttpOpencodeClientComponentTest {
             respond(exchange, 200, "{\"data\":{\"shellID\":\"sh_1\",\"status\":\"running\"}}");
             return;
           }
-          if (path.endsWith("/context")) {
-            // T-151 live shape (2.3.0, probed 2026-11-16): {data:[contextItems]} - message-shaped
-            // items; served NEWEST-FIRST here to pin the chronological normalization the client
-            // applies (same contract as getMessages).
-            respond(
-                exchange,
-                200,
-                "{\"data\":["
-                    + "{\"id\":\"msg_ctx_a\",\"type\":\"assistant\",\"time\":{\"created\":2,\"completed\":3},"
-                    + "\"model\":{\"id\":\"llm-1\",\"providerID\":\"prov\",\"variant\":\"default\"},"
-                    + "\"tokens\":{\"input\":700,\"output\":20,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},"
-                    + "\"content\":[{\"type\":\"text\",\"text\":\"later\"}]},"
-                    + "{\"id\":\"msg_ctx_b\",\"type\":\"user\",\"time\":{\"created\":1},\"text\":\"earlier\"}]}");
-            return;
-          }
           if ("PATCH".equals(exchange.getRequestMethod()) && path.matches("/api/session/[^/]+")) {
             respond(exchange, 200, "{\"data\":{}}");
             return;
@@ -310,6 +305,25 @@ public class HttpOpencodeClientComponentTest {
             response = "{}";
           }
           respond(exchange, 200, response);
+        });
+
+    // T-300: the shell-record surface - GET /api/shell (the location-scoped list the abort
+    // reclamation enumerates) plus DELETE /api/shell/:id (terminate-and-remove)
+    server.createContext(
+        "/api/shell",
+        exchange -> {
+          recordExchange(exchange);
+          lastQuery.set(exchange.getRequestURI().getRawQuery());
+          if ("DELETE".equals(exchange.getRequestMethod())) {
+            respond(exchange, shellDeleteStatus.get(), "{\"data\":{}}");
+            return;
+          }
+          String body = shellListBody.get();
+          if (body == null) {
+            respond(exchange, 404, "{\"error\":\"no route\"}");
+            return;
+          }
+          respond(exchange, 200, body);
         });
 
     // v2 GET /api/mcp: {"location":…, "data":[{"name","status"}]} (v1 was a bare map)
@@ -371,7 +385,20 @@ public class HttpOpencodeClientComponentTest {
         "/api/credential",
         exchange -> {
           recordExchange(exchange);
-          respond(exchange, 200, "{\"data\":{}}");
+          // T-288: GET [credential.list] answers {data: Credential.Entry[]}; the wire entries
+          // also carry a value object with LIVE secret material on a real server - the fixture
+          // carries a placeholder shape only (no token strings, placeholder integration ids,
+          // D-004), matching what the client is allowed to keep.
+          String body =
+              "GET".equals(exchange.getRequestMethod())
+                  ? "{\"data\":["
+                      + "{\"id\":\"cred_1\",\"integrationID\":\"integration-one\","
+                      + "\"label\":\"Primary\",\"active\":true,\"value\":{\"type\":\"oauth\"}},"
+                      + "{\"id\":\"cred_2\",\"integrationID\":\"integration-two\","
+                      + "\"label\":\"Spare\",\"active\":false,\"value\":{\"type\":\"oauth\"}}"
+                      + "]}"
+                  : "{\"data\":{}}";
+          respond(exchange, 200, body);
         });
     server.createContext(
         "/api/websearch",
@@ -407,6 +434,11 @@ public class HttpOpencodeClientComponentTest {
         exchange -> {
           recordExchange(exchange);
           String path = exchange.getRequestURI().getPath();
+          if (path.contains("ses_error")) {
+            // the shared failure mapping: any non-2xx -> OpencodeException
+            respond(exchange, 500, "{\"error\":\"boom\"}");
+            return;
+          }
           if (path.endsWith("/wait")) {
             // the U-048 long-poll leg: the status/body overrides drive
             // the settled (204) and failure (404/503) answers; an empty
@@ -419,6 +451,24 @@ public class HttpOpencodeClientComponentTest {
             } else {
               respond(exchange, statusOverride.get(), waitBody);
             }
+            return;
+          }
+          if (path.endsWith("/context/usage")) {
+            // T-292 live shape (2.5.1, probed 2026-12-15): {data: SessionContextUsage.Info} -
+            // the SERVER's context accounting; the record is consume-only, so the payload here
+            // carries the probed extra members too (throughSeq/compacted/steps) on purpose.
+            respond(
+                exchange,
+                200,
+                "{\"data\":{\"sessionID\":\"ses_123\",\"throughSeq\":133349,\"compacted\":true,"
+                    + "\"compactionCount\":34,\"estimatedTotal\":783626,"
+                    + "\"window\":{\"measured\":779175,\"limit\":1000000,"
+                    + "\"compactionTrigger\":850000,\"reserve\":150000,"
+                    + "\"lastOutput\":357,\"lastReasoning\":388,"
+                    + "\"model\":{\"id\":\"m1\",\"providerID\":\"prov\",\"variant\":\"max\"}},"
+                    + "\"steps\":[{\"seq\":5,\"messageID\":\"msg_1\",\"prompt\":18396,"
+                    + "\"input\":17628,\"output\":148,\"reasoning\":277,\"cacheRead\":768,"
+                    + "\"cacheWrite\":0,\"delta\":18396,\"label\":\"x\"}]}}");
             return;
           }
           if (path.endsWith("/export")) {
@@ -540,6 +590,8 @@ public class HttpOpencodeClientComponentTest {
     serveMessages(COMPLETED_TURN);
     statusOverride.set(200);
     bodyOverride.set(null);
+    shellListBody.set(null);
+    shellDeleteStatus.set(204);
   }
 
   @AfterClass
@@ -793,6 +845,32 @@ public class HttpOpencodeClientComponentTest {
     assertEquals("/api/credential/cred_1", lastPath.get());
   }
 
+  /**
+   * T-288: the list verb reads {@code GET /api/credential} and parses the probed {@code
+   * Credential.Entry} fields the manager renders; the fixture's value placeholder proves nothing
+   * secret-shaped is needed to build the summaries (the parser never maps {@code value}).
+   */
+  @Test
+  public void credentialListParsesTheLabelManagementFields() throws Exception {
+    List<com.opencode.ide.client.model.CredentialSummary> credentials = client.listCredentials();
+
+    assertEquals("GET", lastMethod.get());
+    assertEquals("/api/credential", lastPath.get());
+    assertEquals("both stub entries come back", 2, credentials.size());
+
+    com.opencode.ide.client.model.CredentialSummary first = credentials.get(0);
+    assertEquals("cred_1", first.id());
+    assertEquals("integration-one", first.integrationID());
+    assertEquals("Primary", first.label());
+    assertTrue("the active flag travels", first.active());
+
+    com.opencode.ide.client.model.CredentialSummary second = credentials.get(1);
+    assertEquals("cred_2", second.id());
+    assertEquals("integration-two", second.integrationID());
+    assertEquals("Spare", second.label());
+    assertFalse("the inactive flag travels", second.active());
+  }
+
   @Test
   public void referencesPluginsAndProvidersAreListed() throws Exception {
     client.listReferences();
@@ -837,6 +915,24 @@ public class HttpOpencodeClientComponentTest {
     client.removePty("pty_1");
     assertEquals("DELETE", lastMethod.get());
     assertEquals("/api/pty/pty_1", lastPath.get());
+  }
+
+  /**
+   * T-286 rework: the resize verb pins the live-probed {@code pty.update} body exactly
+   * (T-287-probe-openapi.json, 2026-12-15 - the earlier "no live-probed pin" premise was false):
+   * {@code {"size":{"rows":<int>,"cols":<int>}}}, no title member (the schema's {@code
+   * additionalProperties:false} would 400 it), rows before cols.
+   */
+  @Test
+  public void updatePtyPutsThePinnedResizeBody() throws Exception {
+    client.updatePty("pty_1", 30, 120);
+
+    assertEquals("the resize is the PUT route", "PUT", lastMethod.get());
+    assertEquals("the pty id names the path", "/api/pty/pty_1", lastPath.get());
+    assertEquals(
+        "the pinned body: size only, rows then cols, no title",
+        "{\"size\":{\"rows\":30,\"cols\":120}}",
+        lastBody.get());
   }
 
   @Test
@@ -888,23 +984,35 @@ public class HttpOpencodeClientComponentTest {
         lastBody.get().contains("\"title\":\"New title\""));
   }
 
+  /** T-292: the context-usage verb reads the experimental route and parses the probed shape. */
   @Test
-  public void sessionContextParsesTheContextItemsAsChronologicalMessages() throws Exception {
-    List<com.opencode.ide.client.model.ChatEntry> context = client.getSessionContext("ses_123");
+  public void sessionContextUsageReadsTheExperimentalRouteAndParsesTheServerNumbers()
+      throws Exception {
+    com.opencode.ide.client.model.SessionContextUsage usage =
+        client.getSessionContextUsage("ses_123");
 
-    assertEquals("/api/session/ses_123/context", lastPath.get());
-    assertEquals("both context items parse", 2, context.size());
-    assertEquals(
-        "normalized chronological like getMessages (the wire may be newest-first)",
-        "user",
-        context.get(0).info().role());
-    assertEquals("assistant", context.get(1).info().role());
-    assertEquals(
-        "the assistant usage rides the item", 700L, context.get(1).info().tokens().input());
-    assertEquals(
-        "the model triple parses (drives the limit lookup)",
-        "prov",
-        context.get(1).info().providerId());
+    assertEquals("GET", lastMethod.get());
+    assertEquals("/api/experimental/session/ses_123/context/usage", lastPath.get());
+    assertEquals("ses_123", usage.sessionID());
+    assertEquals("estimatedTotal travels", 783_626L, usage.estimatedTotal());
+    assertEquals("window.measured = the display number", 779_175L, usage.window().measured());
+    assertEquals("window.limit = the percent denominator", 1_000_000L, usage.window().limit());
+  }
+
+  /** T-292: an unknown session 404s as SessionNotFoundError - the verb throws, callers hide. */
+  @Test
+  public void sessionContextUsageOnUnknownSessionThrows() {
+    // the stub answers /api/session/.../error with 500; the usage route's own failure path is
+    // the shared send() error mapping - proven by the 500 stub on the experimental handler below
+    // (an OpencodeException, never a raw RuntimeException).
+    try {
+      client.getSessionContextUsage("ses_error");
+      fail("the verb must throw on a failure status");
+    } catch (Exception e) {
+      assertTrue(
+          "the failure maps to the client's exception type: " + e.getClass().getName(),
+          e instanceof com.opencode.ide.client.OpencodeException);
+    }
   }
 
   @Test
@@ -1103,6 +1211,306 @@ public class HttpOpencodeClientComponentTest {
       assertTrue(
           "message should name the HTTP status: " + expected.getMessage(),
           expected.getMessage().contains("500"));
+    }
+  }
+
+  // ---------- T-300: abort reclamation (shell-record surface + tree-kill) ----------
+
+  @Test
+  public void listShellTasksSendsTheLocationDirectoryQuery() throws Exception {
+    shellListBody.set("{\"data\":[]}");
+    client.listShellTasks("C:\\repo");
+
+    assertEquals("GET", lastMethod.get());
+    assertEquals("/api/shell", lastPath.get());
+    String query = queriesByPath.get("/api/shell");
+    assertNotNull("the location[directory] scoping parameter travels", query);
+    assertTrue(
+        "the directory travels URL-encoded: " + query,
+        java.net.URLDecoder.decode(query.substring(query.indexOf('=') + 1), StandardCharsets.UTF_8)
+            .equals("C:\\repo"));
+  }
+
+  @Test
+  public void listShellTasksUnscopedOmitsTheQuery() throws Exception {
+    shellListBody.set("{\"data\":[]}");
+    client.listShellTasks();
+
+    assertEquals("/api/shell", lastPath.get());
+    assertNull("unscoped means no location parameter", queriesByPath.get("/api/shell"));
+  }
+
+  /**
+   * THE AC-conjunction test (T-298 AC2+AC3+AC4, one probe run): a fake shell-record surface over
+   * the stub PLUS real spawned process trees. In scope: a running record (live tree) and an
+   * already-killed record (wrapper pre-killed - the live-proven T-289 transcript-3 orphan layout).
+   * Out of scope: a sessionless {@code metadata:{}} record (AC3's pinned bystander) and ANOTHER
+   * session's record. Everything asserts inside the ping's ~60s runtime window, so natural
+   * completion cannot masquerade as the kill.
+   */
+  @Test
+  public void reclaimSessionShellsReclaimsExactlyTheAbortedSessionsShells() throws Exception {
+    Assume.assumeTrue(
+        "real process trees are proven on Windows (the repo's gate platform)",
+        System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win"));
+    ClientLog previous = ClientLog.BACKEND.get();
+    List<String> logs = Collections.synchronizedList(new ArrayList<>());
+    ClientLog.install((level, message, cause) -> logs.add(message));
+    Process liveWrapper = spawnPingTree();
+    Process deadWrapper = spawnPingTree();
+    Process bystander = spawnPingTree();
+    ProcessHandle livePing = null;
+    ProcessHandle orphanPing = null;
+    ProcessHandle bystanderPing = null;
+    try {
+      livePing = awaitPingDescendant(liveWrapper);
+      orphanPing = awaitPingDescendant(deadWrapper);
+      bystanderPing = awaitPingDescendant(bystander);
+      // the T-289 transcript-3 layout: the in-scope "killed" record's wrapper is already dead,
+      // its work process survives as an orphan carrying the dead wrapper's pid
+      deadWrapper.toHandle().destroyForcibly();
+      deadWrapper.onExit().get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertTrue(
+          "precondition: the killed record's work process outlives its wrapper",
+          orphanPing.isAlive());
+      long livePid = liveWrapper.pid();
+      long deadPid = deadWrapper.pid();
+      long bystanderPid = bystander.pid();
+
+      shellListBody.set(
+          "{\"data\":["
+              + "{\"id\":\"sh_scope_run\",\"status\":\"running\",\"command\":\"ping -n 60\","
+              + "\"pid\":"
+              + livePid
+              + ",\"metadata\":{\"sessionID\":\"ses_x\",\"background\":true}},"
+              + "{\"id\":\"sh_scope_dead\",\"status\":\"killed\",\"command\":\"ping -n 60\","
+              + "\"pid\":"
+              + deadPid
+              + ",\"metadata\":{\"sessionID\":\"ses_x\"}},"
+              + "{\"id\":\"sh_bystander\",\"status\":\"running\",\"command\":\"ping -n 60\","
+              + "\"pid\":"
+              + bystanderPid
+              + ",\"metadata\":{}},"
+              + "{\"id\":\"sh_other\",\"status\":\"running\",\"command\":\"ping -n 60\","
+              + "\"pid\":999999999,\"metadata\":{\"sessionID\":\"ses_y\"}}"
+              + "]}");
+
+      int reclaimed = client.reclaimSessionShells("ses_x", "C:\\probe");
+
+      // AC2: zero processes of BOTH in-scope trees (wrapper AND every descendant)
+      awaitDead("the in-scope live wrapper", liveWrapper.toHandle());
+      awaitDead("the in-scope live work process", livePing);
+      awaitDead("the in-scope orphaned work process", orphanPing);
+      // AC3: the bystanders survive - sessionless AND other-session records are out of scope
+      assertTrue(
+          "the sessionless bystander wrapper survives the reclaim", bystander.toHandle().isAlive());
+      assertTrue(
+          "the sessionless bystander work process survives the reclaim", bystanderPing.isAlive());
+      // AC1: the selected set equals the sessionID filter's output - no more, no fewer
+      assertEquals(2, reclaimed);
+      // AC4b: no in-scope record left running - the running record was terminate-and-removed,
+      // the already-killed record kept (it does not read running)
+      assertEquals(
+          "exactly the running in-scope record is removed",
+          1,
+          requests.stream()
+              .filter(
+                  r -> "DELETE".equals(r.method()) && r.path().equals("/api/shell/sh_scope_run"))
+              .count());
+      assertEquals(
+          0,
+          requests.stream()
+              .filter(
+                  r -> "DELETE".equals(r.method()) && !r.path().equals("/api/shell/sh_scope_run"))
+              .count());
+      // AC1: the enumeration was directory-scoped
+      String query = queriesByPath.get("/api/shell");
+      assertNotNull(query);
+      assertTrue(
+          "enumeration scoped by location[directory]", query.contains("location%5Bdirectory%5D="));
+      // AC4a: one reclamation log entry per reclaimed shell (session id + shell id + wrapper pid)
+      assertTrue(
+          "log entry for the live tree carries session, shell id and pid",
+          logs.stream()
+              .anyMatch(
+                  l ->
+                      l.contains("sh_scope_run")
+                          && l.contains("ses_x")
+                          && l.contains(String.valueOf(livePid))));
+      assertTrue(
+          "log entry for the orphan kill carries session, shell id and pid",
+          logs.stream()
+              .anyMatch(
+                  l ->
+                      l.contains("sh_scope_dead")
+                          && l.contains("ses_x")
+                          && l.contains(String.valueOf(deadPid))));
+      assertTrue(
+          "no reclamation entry for the bystanders",
+          logs.stream().noneMatch(l -> l.contains("sh_bystander") || l.contains("sh_other")));
+    } finally {
+      ClientLog.install(previous);
+      destroyTree(liveWrapper, livePing);
+      destroyTree(deadWrapper, orphanPing);
+      destroyTree(bystander, bystanderPing);
+    }
+  }
+
+  @Test
+  public void reclaimSessionShellsKeepsGoingWhenARemoveRefuses() throws Exception {
+    ClientLog previous = ClientLog.BACKEND.get();
+    List<String> logs = Collections.synchronizedList(new ArrayList<>());
+    ClientLog.install((level, message, cause) -> logs.add(level + ": " + message));
+    try {
+      // fake pids below the OS pid space (negative): the sweep must not touch the real
+      // process table here - this test pins the per-record failure isolation only
+      shellListBody.set(
+          "{\"data\":["
+              + "{\"id\":\"sh_a\",\"status\":\"running\",\"pid\":-1,"
+              + "\"metadata\":{\"sessionID\":\"ses_x\"}},"
+              + "{\"id\":\"sh_b\",\"status\":\"running\",\"pid\":-1,"
+              + "\"metadata\":{\"sessionID\":\"ses_x\"}}"
+              + "]}");
+      shellDeleteStatus.set(500);
+
+      int reclaimed = client.reclaimSessionShells("ses_x", null);
+
+      assertEquals("a refused removal must not abandon the rest of the sweep", 2, reclaimed);
+      assertTrue(
+          "the refused removal is surfaced in the log",
+          logs.stream().anyMatch(l -> l.contains("removal failed") && l.contains("sh_a")));
+    } finally {
+      ClientLog.install(previous);
+    }
+  }
+
+  @Test
+  public void reclaimSessionShellsPropagatesEnumerationFailure() {
+    // shellListBody stays null - the stub answers 404 and the client maps it to an error
+    assertThrows(OpencodeException.class, () -> client.reclaimSessionShells("ses_x", "C:\\probe"));
+  }
+
+  @Test
+  public void reclaimSessionShellsRejectsBlankSessionIds() {
+    assertThrows(IllegalArgumentException.class, () -> client.reclaimSessionShells(" ", null));
+  }
+
+  @Test
+  public void killProcessTreeTerminatesALiveTree() throws Exception {
+    Assume.assumeTrue(
+        "real process trees are proven on Windows (the repo's gate platform)",
+        System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win"));
+    Process wrapper = spawnPingTree();
+    try {
+      ProcessHandle ping = awaitPingDescendant(wrapper);
+      long start = System.currentTimeMillis();
+
+      int killed = client.killProcessTree(wrapper.pid());
+
+      awaitDead("the wrapper", wrapper.toHandle());
+      awaitDead("the work process (ping)", ping);
+      assertTrue("wrapper and work process reported terminated, got: " + killed, killed >= 2);
+      long elapsed = System.currentTimeMillis() - start;
+      assertTrue(
+          "the kill landed inside the ping's ~60s runtime window (took "
+              + elapsed
+              + "ms) - natural completion cannot masquerade",
+          elapsed < 10_000);
+    } finally {
+      destroyTree(wrapper, null);
+    }
+  }
+
+  /**
+   * The T-289 transcript-3 scenario: the wrapper is already dead (the server's wrapper-only
+   * SIGTERM), its work process survives as an orphan carrying the dead wrapper's pid - the tree
+   * still resolves over the process table and the orphan dies.
+   */
+  @Test
+  public void killProcessTreeTerminatesOrphansUnderADeadWrapper() throws Exception {
+    Assume.assumeTrue(
+        "real process trees are proven on Windows (the repo's gate platform)",
+        System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win"));
+    Process wrapper = spawnPingTree();
+    ProcessHandle ping = null;
+    try {
+      ping = awaitPingDescendant(wrapper);
+      wrapper.toHandle().destroyForcibly();
+      wrapper.onExit().get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertTrue("precondition: the work process outlives its dead wrapper", ping.isAlive());
+
+      int killed = client.killProcessTree(wrapper.pid());
+
+      awaitDead("the orphaned work process (ping)", ping);
+      assertTrue("the orphan kill was reported, got: " + killed, killed >= 1);
+    } finally {
+      destroyTree(wrapper, ping);
+    }
+  }
+
+  @Test
+  public void killProcessTreeToleratesUnknownAndRefusesTheOwnPid() {
+    assertEquals(0, client.killProcessTree(999_999_999));
+    assertEquals(
+        "the harness never terminates itself",
+        0,
+        client.killProcessTree(ProcessHandle.current().pid()));
+  }
+
+  /** Spawns a real two-level tree: cmd.exe (wrapper) -> ping.exe (work, ~60s runtime). */
+  private static Process spawnPingTree() throws IOException {
+    return new ProcessBuilder("cmd.exe", "/c", "ping", "-n", "60", "127.0.0.1").start();
+  }
+
+  /** The tree's work process (a ping descendant), polled for up to ~5s. */
+  private static ProcessHandle awaitPingDescendant(Process wrapper) throws Exception {
+    long deadline = System.currentTimeMillis() + 5_000;
+    while (System.currentTimeMillis() < deadline) {
+      List<ProcessHandle> hit =
+          wrapper
+              .toHandle()
+              .descendants()
+              .filter(
+                  h -> {
+                    var command = h.info().command();
+                    return command.isPresent()
+                        && command.get().toLowerCase(java.util.Locale.ROOT).contains("ping");
+                  })
+              .toList();
+      if (!hit.isEmpty()) {
+        return hit.get(0);
+      }
+      Thread.sleep(100);
+    }
+    fail("the spawned tree never formed a ping work process");
+    return null; // unreachable
+  }
+
+  /**
+   * Polls until the handle is dead - the AC2 zero-processes assertion, bounded. The budget exceeds
+   * the orphan scan's internal 10s process-enumeration bound (with margin), so a pathologically
+   * slow machine cannot false-red an orphan test after a successful kill.
+   */
+  private static void awaitDead(String what, ProcessHandle handle) throws InterruptedException {
+    long deadline = System.currentTimeMillis() + 15_000;
+    while (handle.isAlive() && System.currentTimeMillis() < deadline) {
+      Thread.sleep(50);
+    }
+    assertFalse(what + " survived the reclaim (still in the OS process table)", handle.isAlive());
+  }
+
+  /** Best-effort probe cleanup: no ping of any test may outlive the test. */
+  private static void destroyTree(Process wrapper, ProcessHandle extra) {
+    try {
+      if (wrapper != null) {
+        wrapper.toHandle().descendants().forEach(h -> h.destroyForcibly());
+        wrapper.toHandle().destroyForcibly();
+      }
+      if (extra != null) {
+        extra.destroyForcibly();
+      }
+    } catch (Exception ignored) {
+      // best-effort cleanup of probe processes
     }
   }
 

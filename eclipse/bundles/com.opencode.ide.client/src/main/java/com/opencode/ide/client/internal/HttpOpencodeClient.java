@@ -477,6 +477,41 @@ public final class HttpOpencodeClient implements OpencodeClient {
   }
 
   @Override
+  public java.util.List<com.opencode.ide.client.model.CredentialSummary> listCredentials()
+      throws OpencodeException {
+    // T-288 live openapi probe 2026-12-15: GET /api/credential [credential.list] answers
+    // {data: Credential.Entry[]} with {id, integrationID, label, active, value} all required.
+    // value IS the secret payload (live OAuth refresh/access tokens on the probed server), so it
+    // is never mapped - the summaries stay label-management data (see CredentialSummary).
+    String path = "/credential";
+    HttpResponse<String> response = send("GET", path, null, ClientTuning.REQUEST_TIMEOUT);
+    if (response.statusCode() >= 400) {
+      throw new OpencodeException(
+          "opencode GET /api"
+              + path
+              + " failed: HTTP "
+              + response.statusCode()
+              + " - "
+              + truncate(response.body(), ClientTuning.SNIPPET_MAX));
+    }
+    java.util.List<com.opencode.ide.client.model.CredentialSummary> out =
+        new java.util.ArrayList<>();
+    for (JsonElement element : dataOf(response.body())) {
+      if (element.isJsonObject()) {
+        JsonObject credential = element.getAsJsonObject();
+        JsonElement active = credential.get("active");
+        out.add(
+            new com.opencode.ide.client.model.CredentialSummary(
+                stringOf(credential, "id"),
+                stringOf(credential, "integrationID"),
+                stringOf(credential, "label"),
+                active != null && Boolean.TRUE.equals(active.getAsBoolean())));
+      }
+    }
+    return List.copyOf(out);
+  }
+
+  @Override
   public void renameCredential(String credentialId, String label) throws OpencodeException {
     com.google.gson.JsonObject body = new com.google.gson.JsonObject();
     body.addProperty("label", label);
@@ -554,6 +589,21 @@ public final class HttpOpencodeClient implements OpencodeClient {
   @Override
   public void removePty(String ptyId) throws OpencodeException {
     request("DELETE", "/pty/" + ptyId, "{}");
+  }
+
+  /**
+   * The PTY update route (T-286): exactly the pinned body - {@code {"size":{"rows":r,"cols":c}}},
+   * no title member (nothing sets the title yet); the schema forbids additional properties, so a
+   * wrong member would 400 rather than be ignored.
+   */
+  @Override
+  public void updatePty(String ptyId, int rows, int cols) throws OpencodeException {
+    com.google.gson.JsonObject size = new com.google.gson.JsonObject();
+    size.addProperty("rows", rows);
+    size.addProperty("cols", cols);
+    com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+    body.add("size", size);
+    request("PUT", "/pty/" + ptyId, body.toString());
   }
 
   /**
@@ -687,15 +737,21 @@ public final class HttpOpencodeClient implements OpencodeClient {
   }
 
   @Override
-  public List<ChatEntry> getSessionContext(String sessionId) throws OpencodeException {
-    // T-151 live probe 2026-11-16 (2.3.0): the route returns the ASSEMBLED CONTEXT as
-    // {data:[contextItems]} - message-shaped items (compaction marker first, latest assistant
-    // last). Same deserializer and the same chronological normalization as getMessages (the
-    // stable sort leaves an already-ordered list untouched).
-    List<ChatEntry> context =
-        new ArrayList<>(getList("/session/" + sessionId + "/context", ChatEntry.class));
-    context.sort(java.util.Comparator.comparingLong(HttpOpencodeClient::createdAt));
-    return List.copyOf(context);
+  public com.opencode.ide.client.model.SessionContextUsage getSessionContextUsage(String sessionId)
+      throws OpencodeException {
+    // T-292 live probe 2026-12-15 (2.5.1): GET /api/experimental/session/{id}/context/usage
+    // answers {data: SessionContextUsage.Info} - the SERVER's context accounting for the active
+    // epoch (measured prompt + resolved window limit). A resource OBJECT under the v2 envelope,
+    // so parseBody unwraps it like every other resource route; auth rides the normal /api token
+    // (401 without it); an unknown session 404s as SessionNotFoundError. Failure THROWS: the
+    // caller hides the context segment/block, exactly like the TUI hides with no usage.
+    String path = "/experimental/session/" + sessionId + "/context/usage";
+    return parseBody(
+        "GET",
+        path,
+        request("GET", path, null),
+        com.opencode.ide.client.model.SessionContextUsage.class,
+        true);
   }
 
   @Override
@@ -1630,8 +1686,15 @@ public final class HttpOpencodeClient implements OpencodeClient {
   }
 
   @Override
+  public List<com.opencode.ide.client.model.ShellTask> listShellTasks(String directory)
+      throws OpencodeException {
+    return getList(
+        withLocation("/shell", directory), com.opencode.ide.client.model.ShellTask.class);
+  }
+
+  @Override
   public List<com.opencode.ide.client.model.ShellTask> listShellTasks() throws OpencodeException {
-    return getList(withLocation("/shell", null), com.opencode.ide.client.model.ShellTask.class);
+    return listShellTasks(null);
   }
 
   @Override
@@ -1671,6 +1734,181 @@ public final class HttpOpencodeClient implements OpencodeClient {
   @Override
   public void removeShellTask(String id) throws OpencodeException {
     request("DELETE", "/shell/" + URLEncoder.encode(id, StandardCharsets.UTF_8), null);
+  }
+
+  @Override
+  public int killProcessTree(long pid) {
+    if (pid <= 0) {
+      ClientLog.warning("killProcessTree refused pid " + pid + " (invalid pid)");
+      return 0;
+    }
+    if (pid == ProcessHandle.current().pid()) {
+      // fail closed: a mis-scoped pid must never terminate the harness itself
+      ClientLog.warning("killProcessTree refused pid " + pid + " (the harness's own process)");
+      return 0;
+    }
+    // T-300: kill mechanism per the repo precedent (OpencodeServerLauncher.stop(), GitProcesses,
+    // BuildRunner): destroyForcibly everywhere. TWO tree layouts exist (live-probed 2026-12-15):
+    // (1) the wrapper is alive - resolve the tree from it via descendants(); (2) the wrapper is
+    // ALREADY dead (T-289 transcript 3: the interrupt SIGTERMs only the shell wrapper, the work
+    // process survives as an orphan still carrying the dead pid) - there the JDK cannot resolve
+    // ancestry at all (parent() is empty for a dead parent, live-probed) and taskkill /T /F
+    // refuses a dead pid (live-probed), so the descendants are resolved over the OS process
+    // table's raw ppid (Windows Win32_Process, the only surface that still knows the tree) and
+    // killed with the same destroyForcibly.
+    ProcessHandle root = ProcessHandle.of(pid).filter(ProcessHandle::isAlive).orElse(null);
+    if (root != null) {
+      List<ProcessHandle> descendants = root.descendants().toList();
+      int killed = 0;
+      // children first, then the root: nothing of the tree can outlive its wrapper
+      for (int i = descendants.size() - 1; i >= 0; i--) {
+        killed += terminate(descendants.get(i));
+      }
+      killed += terminate(root);
+      return killed;
+    }
+    return killOrphanedDescendants(pid);
+  }
+
+  /**
+   * Resolves the descendants of a DEAD wrapper pid over the OS process table (Windows: {@code
+   * Win32_Process.ParentProcessId}, which keeps a dead parent's pid - the JDK's {@code parent()}
+   * does not) and force-terminates them. A query failure is logged, never thrown - the caller's
+   * reclamation must keep going.
+   */
+  private static int killOrphanedDescendants(long pid) {
+    if (!isWindows()) {
+      // non-Windows platforms reparent orphans to init: no surviving tree is resolvable
+      ClientLog.warning(
+          "killProcessTree: wrapper pid " + pid + " is already gone; no orphan scan off-Windows");
+      return 0;
+    }
+    List<Long> orphanPids = queryDescendantPids(pid);
+    int killed = 0;
+    for (long orphanPid : orphanPids) {
+      if (orphanPid == ProcessHandle.current().pid()) {
+        continue; // paranoia: never the harness itself
+      }
+      killed += terminate(ProcessHandle.of(orphanPid).orElse(null));
+    }
+    return killed;
+  }
+
+  /**
+   * Breadth-first ppid walk over Windows' {@code Win32_Process} (one PowerShell invocation),
+   * answering with the descendant pids of {@code pid}. This is an ENUMERATION query only - the
+   * kills stay with the JDK's {@code destroyForcibly} (the repo's kill mechanism). Returns an empty
+   * list when the query fails (logged); no other error path.
+   */
+  private static List<Long> queryDescendantPids(long pid) {
+    String script =
+        "$r=@();$f=@("
+            + pid
+            + ");$s=@{"
+            + pid
+            + "=$true};"
+            + "while($f.Count -gt 0){"
+            + "$n=@(Get-CimInstance Win32_Process|Where-Object{$f -contains [long]$_.ParentProcessId});"
+            + "$f=@();"
+            + "foreach($c in $n){"
+            + "$p=[long]$c.ProcessId;"
+            + "if(-not $s.ContainsKey($p)){$s[$p]=$true;$r+=$p;$f+=$p}"
+            + "}"
+            + "};"
+            + "($r -join ',')";
+    try {
+      Process probe =
+          new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+              .start();
+      boolean done = probe.waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
+      if (!done) {
+        probe.destroyForcibly();
+        ClientLog.warning("killProcessTree: the orphan scan timed out (pid " + pid + ")");
+        return List.of();
+      }
+      String out = new String(probe.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+      List<Long> result = new ArrayList<>();
+      for (String part : out.split(",")) {
+        try {
+          long parsed = Long.parseLong(part.trim());
+          if (parsed > 0) {
+            result.add(parsed);
+          }
+        } catch (NumberFormatException ignored) {
+          // a malformed token (an error banner) - the split tolerates it
+        }
+      }
+      return result;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return List.of();
+    } catch (Exception e) {
+      ClientLog.warning(
+          "killProcessTree: the orphan scan for pid " + pid + " failed: " + e.getMessage());
+      return List.of();
+    }
+  }
+
+  private static boolean isWindows() {
+    return System.getProperty("os.name", "").startsWith("Windows");
+  }
+
+  /** Force-terminates one live handle; returns 1 when it was alive and terminated, else 0. */
+  private static int terminate(ProcessHandle handle) {
+    if (handle == null || !handle.isAlive()) {
+      return 0;
+    }
+    try {
+      handle.destroyForcibly();
+      return 1;
+    } catch (Exception e) {
+      // a single refused termination must not abandon the rest of the tree
+      ClientLog.warning("terminating pid " + handle.pid() + " failed: " + e.getMessage());
+      return 0;
+    }
+  }
+
+  @Override
+  public int reclaimSessionShells(String sessionId, String directory) throws OpencodeException {
+    if (sessionId == null || sessionId.isBlank()) {
+      throw new IllegalArgumentException("sessionId must not be blank");
+    }
+    int reclaimed = 0;
+    for (com.opencode.ide.client.model.ShellTask task : listShellTasks(directory)) {
+      // AC3's pinned hazard (T-289 transcript 1): records with sessionless metadata:{} share
+      // every directory - only metadata.sessionID == the aborted session is in scope.
+      if (!sessionId.equals(task.sessionId())) {
+        continue;
+      }
+      int killed = task.pid() == null ? 0 : killProcessTree(task.pid());
+      boolean removed = false;
+      String failure = null;
+      if (task.isRunning()) {
+        try {
+          removeShellTask(task.id()); // terminate-and-remove; no in-scope record left running
+          removed = true;
+        } catch (OpencodeException e) {
+          // one refused record must not abandon the rest of the sweep; surface it, keep going
+          failure = e.getMessage();
+        }
+      }
+      if (killed > 0 || removed || failure != null) {
+        ClientLog.info(
+            "reclaimed shell "
+                + task.id()
+                + " of session "
+                + sessionId
+                + " (pid "
+                + task.pid()
+                + "): killed "
+                + killed
+                + " process(es), record "
+                + (removed ? "removed" : "kept (already " + task.status() + ")")
+                + (failure == null ? "" : ", removal failed: " + failure));
+        reclaimed++;
+      }
+    }
+    return reclaimed;
   }
 
   @Override

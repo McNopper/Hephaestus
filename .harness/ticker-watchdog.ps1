@@ -1,15 +1,19 @@
 # ticker-watchdog.ps1 - check-once: reconcile the ticker-v automation with the desired state.
 # Designed to run on a Windows scheduled task every ~5 minutes. Exits after one check.
 #
-# Desired state:  .harness/ticker-state.json  {"enabled": true|false}
+# Desired state:  the ticker-v automation records themselves - status `active` = armed,
+#                 `paused` (or absent) = disarmed. ONE source of truth since T-293
+#                 (the retired .harness/ticker-state.json file is gone): pause is
+#                 host-cycle-durable (probed 2026-12-15: a paused record survived a
+#                 serve kill+respawn and the list reported `paused`).
 # Enable action:  .opencode/skills/stage-pipeline/ticker-setup.ps1 (fresh session + automation)
-# Disable action: delete every ticker-v automation (per-session queries) - the automations are
-#                 session-bound and the host cycling eats them stochastically (T-052), so the
-#                 disable also terminates the ticker sessions (the durable disable).
+# Disable action: ticker-setup.ps1 -Disable - pause the ticker-v record(s). Nothing re-arms
+#                 against a paused or an absent record (the durable disable).
 #
-# The watchdog makes ENABLE self-healing against the T-052 cycling: if the cycling eats the
-# automation while enabled, the next check re-arms. Disable stays durable (nothing re-arms while
-# the flag is false).
+# The watchdog makes ENABLE self-healing against the T-052 cycling: if the cycling kills
+# the steward session under an ACTIVE record, the next check re-arms. A record that died
+# entirely stays dead until a human arms again (no repo file re-creates it - that was the
+# retired flag's power and its risk). Disable stays durable.
 #
 # S6 (T-223): nothing machine-specific is pinned anymore - every value is DERIVED (or
 # overridable), so the same script works in any checkout on any machine:
@@ -54,7 +58,6 @@ if (-not $Repo) {
         $Repo = Split-Path -Parent $scriptDir
     }
 }
-$stateFile = Join-Path $Repo '.harness\ticker-state.json'
 $setupScript = Join-Path $Repo '.opencode\skills\stage-pipeline\ticker-setup.ps1'
 
 if (-not $BaseUrl) {
@@ -83,7 +86,7 @@ if ($pwshExe) {
 
 if ($DryRun) {
     # resolution proof (S6/T-223): what a scheduled run WOULD use - exits before
-    # any state file, API call or re-arm
+    # any API call or re-arm
     "repo=$Repo"
     "baseUrl=$BaseUrl"
     "taskName=$TaskName"
@@ -94,61 +97,60 @@ if ($DryRun) {
     exit 0
 }
 
-if (-not (Test-Path $stateFile)) {
-    # no state file: the ticker feature was never configured - nothing to do
-    exit 0
-}
-$state = Get-Content $stateFile -Raw | ConvertFrom-Json
-$enabled = [bool]$state.enabled
-
-if (-not $enabled) {
-    # disabled: durable - nothing re-arms while the flag is false. Nothing to check.
-    exit 0
-}
-
-# enabled: reconcile - does a ticker-v automation exist on any known ticker session?
+# reconcile: the list GET takes a directory filter - ONE call returns every ticker-v
+# record of this repo (T-293; the state file and the per-session walk are gone)
 $pw = (Get-Content $serviceJson -Raw | ConvertFrom-Json).password
 $token = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$pw"))
 $h = @{ Authorization = "Basic $token" }
 
-# enumerate the repo's sessions and query each for a ticker-v automation (the ticker-v
-# sessions are named ticker-v by the setup script; a session-bound automation dies with
-# the session under the T-052 cycling, so check EVERY session, not just the last one)
 $dir = [uri]::EscapeDataString($Repo)
-$sessions = $null
+$records = $null
 try {
-    $s = Invoke-RestMethod -Uri "$BaseUrl/api/session?directory=$dir" -Headers $h -TimeoutSec 30
-    $sessions = @($s); if ($s.data) { $sessions = @($s.data) }
+    $r = Invoke-RestMethod -Uri "$BaseUrl/api/experimental/automation?directory=$dir" -Headers $h -TimeoutSec 30
+    $records = @($r); if ($r.data) { $records = @($r.data) }
 } catch {
     # the service is unreachable: nothing to reconcile this cycle
     exit 0
 }
+$mine = @($records | Where-Object { $_.name -eq 'ticker-v' })
 
-$scheduleFound = $false
-foreach ($ses in $sessions) {
-    $sid = $ses.id
-    if (-not $sid) { continue }
-    try {
-        $sch = Invoke-RestMethod -Uri "$BaseUrl/api/experimental/automation?sessionID=$sid" -Headers $h -TimeoutSec 20
-        $list = @($sch); if ($sch.data) { $list = @($sch.data) }
-        foreach ($x in $list) {
-            if ($x.name -eq 'ticker-v' -and $x.status -eq 'active') {
-                $scheduleFound = $true
-                break
-            }
-        }
-    } catch { continue }
-    if ($scheduleFound) { break }
+if ($mine.Count -eq 0) {
+    # no ticker-v record: never armed (a fresh checkout) or the cycling ate the record
+    # entirely - either way nothing runs and NOTHING is re-created here: the arm is the
+    # owner's explicit act (ticker-setup.ps1). The retired state file used to let this
+    # script re-create an armed schedule from a repo flag; the record status is now the
+    # one source of truth, so a vanished record stays vanished until a human arms.
+    exit 0
+}
+if (@($mine | Where-Object { $_.status -eq 'active' }).Count -eq 0) {
+    # every record is paused: the durable disable - nothing re-arms (Gate X 2026-12-15:
+    # pause survives host cycling and the list reports it)
+    exit 0
 }
 
-if ($scheduleFound) {
+# an ACTIVE record exists: reconcile its steward binding - the cycling kills sessions
+$active = @($mine | Where-Object { $_.status -eq 'active' }) | Select-Object -First 1
+$bindingAlive = $false
+if ($active.sessionID) {
+    try {
+        $s = Invoke-RestMethod -Uri "$BaseUrl/api/session?directory=$dir" -Headers $h -TimeoutSec 30
+        $sessions = @($s); if ($s.data) { $sessions = @($s.data) }
+        $bindingAlive = @($sessions | Where-Object { $_.id -eq $active.sessionID }).Count -gt 0
+    } catch {
+        # the session read failed mid-cycle: conservative - no re-arm this cycle
+        exit 0
+    }
+}
+# a record without a sessionID cannot fire its prompt - a dead binding either way
+if ($bindingAlive) {
     # enabled and armed: nothing to do
     exit 0
 }
 
-# enabled but NO active ticker-v automation anywhere: the cycling ate it - re-arm
+# an ACTIVE ticker-v record whose steward binding is dead or missing: the cycling
+# ate the session - re-arm (fresh steward + fresh record via ticker-setup.ps1)
 $log = Join-Path $Repo '.harness\ticker-watchdog.log'
-"[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] enabled but no active ticker-v automation found - re-arming" | Out-File $log -Append -Encoding utf8
+"[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] ACTIVE ticker-v record with a dead/missing steward binding ($($active.id)) - re-arming" | Out-File $log -Append -Encoding utf8
 try {
     if ($JavaHome -and (Test-Path $JavaHome)) {
         # machine-local JDK pin, kept only when it actually exists on THIS machine

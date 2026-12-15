@@ -180,8 +180,11 @@ public final class StageReadiness {
     // comes first: paused is never claimable (only the resume path moves it, T-268), so a
     // paused ticket must never read READY and waste a spawn. The dispatch-layer acceptance of
     // an in-review+artifact basis (ofBasis, the T-269 two-layer split) speaks for CLAIMABLE
-    // tickets only; whatever the basis state, the resume (pump on completion, /goal resume,
-    // the explicit resume) is what lifts this row.
+    // tickets only; whatever the basis state, the resume is what lifts this row - the pump's
+    // sweep on the completion, on the basis re-point onto a terminal basis, and on the clear
+    // that restores a paused verdict whose basis completed while blocked (T-278), plus /goal
+    // resume and the explicit resume - EXCEPT a manual park after completion (T-278 corner a),
+    // which lifts only by the owner's resume.
     if ("paused".equals(t.status)) {
       return new Readiness(
           Kind.WAIT_UPSTREAM,

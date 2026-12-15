@@ -16,7 +16,8 @@
   with the currency note below.
 - **Read by:** every agent implementing a U-110 chunk; the maintainer.
 - **Related:** `docs/opencode-v2-adoption.md` (the experimental-surface policy
-  this design applies - W1 and W12 are adopted by it), `docs/fleet-redundancy-review-2026-11.md`
+  this design applies - W1 is adopted by it; W12 landed upstream with NO
+  consumer here - not adopted), `docs/fleet-redundancy-review-2026-11.md`
   (the research that showed the execution primitives are native), ticket
   U-110 (the full decision trail; its file was purged from the store -
   archived by `30282cb`, deleted with the old archive by `6248c00` - so the
@@ -49,7 +50,7 @@ basis links                 schedules (W1)           subagents (2.3.0)
 [stationary tickets] ──► per-stage tickers ──► spawn cap ──► goal-driven workers
      │                    (= one pass each)                ("finish this ticket")
      │                            │                        │
-     └── artifacts store (W12) ◄──┴── readiness/claims ────┘
+     └── artifacts store (W12) ◄──┴── readiness/claims ────┘   ← upstream, NO consumer here
                     │
         engine verdict + gate + commit   ← never the agent's self-assessment
 ```
@@ -217,7 +218,7 @@ identical across all ten stages**. What is concrete per stage is only data:
 |---|---|
 | the **division map** — which children it spawns, for which stage | a done design ticket spawns implementation tickets (`basis` = the design ticket, stage = implementation) |
 | the **discipline skill** | `software-design` / for workers `software-implementation` |
-| the **artifacts** | the design document(s) published to the artifacts store |
+| the **artifacts** | the design document(s) — designed for publication to the artifacts store (W12, landed upstream, NO consumer here) |
 
 **Stages are decoupled through the store — never a direct handoff.** Example,
 end to end: the design ticker's worker finishes design ticket X → division
@@ -286,9 +287,12 @@ adding a stage = adding its division map + skill, nothing else.
 
 ## 7. Work products: the artifacts store
 
-- Stage products (requirements doc, design doc, …) are **published to the
-  upstream artifacts store** (W12; opt-in flag `"experimental": { "artifacts":
-  true }` — a local setting per D-004).
+- Stage products (requirements doc, design doc, …) were designed for
+  **publication to the upstream artifacts store** — but W12 is landed upstream,
+  NO consumer here: no publishing path, no production consumer (the opt-in
+  flag `"experimental": { "artifacts": true }` — a local setting per D-004 —
+  is not used on our side). In practice stage products are repo files, indexed
+  by the ticket's artifact list (next bullet).
 - The ticket's artifact list stays the **store-side index**:
   `task_add_artifact(kind=url/doc, ref=<artifact view URL>)`. Board, doctor and
   traceability keep working unchanged.
@@ -344,11 +348,14 @@ model), `/reload` config pickup, and the artifacts store. No recreation found.
 The genuinely ours remainder: the store (basis links, readiness, claims), the
 spawn-cap admission, and the engine verdict.
 
-Adopted native: `experimental.automations` (W1; renamed from schedules in 2.3.1) · `experimental.artifacts.*`
-(W12) · background subagents (#63382) · `experimental.job.list` (W13) ·
-worktree APIs (unchanged adoption target, now optional — only if a future
-design needs isolated worktrees) · permission request/reply · `usage.limits` /
-`session.stats` / `session.generate` tokens-cost.
+Adopted native: `experimental.automations` (W1; renamed from schedules in 2.3.1) ·
+background subagents (#63382) · worktree APIs (unchanged adoption target, now
+optional — only if a future design needs isolated worktrees) · permission
+request/reply · `usage.limits` / `session.stats` / `session.generate` tokens-cost.
+Landed upstream, NO consumer here yet (correction, T-290 F8 — not "adopted"):
+`experimental.artifacts.*` (W12 — Code Mode tools only; no publishing path, no
+production consumer) · `experimental.job.list` (W13 — no transport on our side: no
+client verb, no catalog tool; T-291 owns the transport gap).
 Ours (nothing native exists — D-005 core): the store (tickets, basis
 links, readiness, claims), the spawn-cap admission, the engine verdict, the
 Eclipse host surfaces.

@@ -96,7 +96,7 @@ ticket fields, recorded artifacts.
 | Coordination store | Markdown ticket files + `task_*` MCP verbs | parseable, peer-writable, review-decidable |
 | Scheduling | opencode `experimental.automations` (W1; renamed from schedules in 2.3.1) | native per-stage tickers, no new machinery |
 | Workers | native background subagents (2.3.0) | goal-driven, idle-reported; the cap is the only admission knob |
-| Artifacts | upstream artifacts store (W12) or repo-path refs (fallback) | the chain carries content, not just IDs |
+| Artifacts | repo-path refs on the ticket's artifact list (the operative path; W12 landed upstream with NO consumer here — not adopted) | the chain carries content, not just IDs |
 | Verdict | engine review pass + quality gate | no self-grading |
 
 ## End-to-end data flows (per D-point)

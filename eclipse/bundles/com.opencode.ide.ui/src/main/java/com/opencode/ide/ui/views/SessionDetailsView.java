@@ -17,6 +17,7 @@ import com.opencode.ide.ui.model.SessionSections;
 import com.opencode.ide.ui.model.SessionSections.Section;
 import com.opencode.ide.ui.model.SessionShells;
 import com.opencode.ide.ui.model.SessionSubagents;
+import com.opencode.ide.ui.model.ShellRows;
 import com.opencode.ide.ui.model.SkillRows;
 import com.opencode.ide.ui.session.EnvironmentDialog;
 import com.opencode.ide.ui.session.ServiceText;
@@ -522,6 +523,55 @@ public class SessionDetailsView extends ViewPart implements Refreshable {
         "Attaching skill",
         () -> controller.attachSkill(skillId),
         result -> showStatus("skill attached"));
+  }
+
+  /**
+   * "Interactive terminal" (T-285): loads the service's shell list ({@code GET /api/config/shell},
+   * a bare array) off the UI thread, offers the picker (preselected: the first acceptable shell -
+   * the automatic default), then starts the terminal with the picked path. No shells reported, or
+   * the read failing: starts immediately with the automatic default - the pre-picker behavior, so
+   * an older server without the route never loses the terminal.
+   */
+  private void chooseAndOpenTerminal() {
+    if (controller == null) {
+      return;
+    }
+    ViewLoadSupport.load(
+        "Loading shells",
+        controller::shells,
+        shells -> {
+          if (viewDisposed || viewer == null || viewer.getControl().isDisposed()) {
+            return;
+          }
+          if (currentSnapshot == null || currentSnapshot.sessionId() == null) {
+            return;
+          }
+          List<ShellRows.Row> rows = ShellRows.rows(shells);
+          String picked = null;
+          if (rows.isEmpty()) {
+            showStatus("No shells reported by the service - using the default");
+          } else {
+            ShellPickerDialog dialog = new ShellPickerDialog(getSite().getShell(), rows);
+            if (dialog.open() != org.eclipse.jface.window.Window.OK) {
+              return; // cancelled - no terminal
+            }
+            picked = dialog.selectedShellPath();
+          }
+          final String shellPath = picked;
+          final String sessionId = currentSnapshot.sessionId();
+          final String title = currentSnapshot.title();
+          ViewLoadSupport.load(
+              "Starting interactive terminal",
+              () ->
+                  com.opencode.ide.ui.console.InteractiveTerminalDialog.start(
+                      supplyClient(), sessionId, title, shellPath),
+              terminal ->
+                  com.opencode.ide.ui.console.InteractiveTerminalDialog.open(
+                      getSite().getShell(), terminal, title),
+              error ->
+                  showActionError("Starting interactive terminal", ViewLoadSupport.message(error)));
+        },
+        error -> showActionError("Loading shells", ViewLoadSupport.message(error)));
   }
 
   /**
@@ -1085,30 +1135,16 @@ public class SessionDetailsView extends ViewPart implements Refreshable {
           terminalAction.setEnabled(currentSnapshot != null);
           menu.add(terminalAction);
           Action interactiveTerminal =
-              new Action("Interactive terminal") {
+              new Action("Interactive terminal...") {
                 @Override
                 public void run() {
-                  if (currentSnapshot == null) {
-                    return;
-                  }
-                  final String sessionId = currentSnapshot.sessionId();
-                  final String title = currentSnapshot.title();
-                  ViewLoadSupport.load(
-                      "Starting interactive terminal",
-                      () ->
-                          com.opencode.ide.ui.console.InteractiveTerminalDialog.start(
-                              supplyClient(), sessionId, title),
-                      terminal ->
-                          com.opencode.ide.ui.console.InteractiveTerminalDialog.open(
-                              getSite().getShell(), terminal, title),
-                      error ->
-                          showActionError(
-                              "Starting interactive terminal", ViewLoadSupport.message(error)));
+                  chooseAndOpenTerminal();
                 }
               };
           interactiveTerminal.setToolTipText(
-              "Type into a PTY for this session's directory (v2 POST /api/pty + WebSocket"
-                  + " GET /api/pty/{id}/connect - the only stdin route, FR-CP-13)");
+              "Type into a PTY for this session's directory, after picking the shell"
+                  + " (v2 GET /api/config/shell + POST /api/pty + WebSocket GET"
+                  + " /api/pty/{id}/connect - the only stdin route, FR-CP-13)");
           interactiveTerminal.setEnabled(currentSnapshot != null);
           menu.add(interactiveTerminal);
           menu.add(new Separator());

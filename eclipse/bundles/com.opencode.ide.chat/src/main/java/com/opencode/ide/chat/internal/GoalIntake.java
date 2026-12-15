@@ -116,7 +116,7 @@ public final class GoalIntake {
             ? "; "
                 + open
                 + " open child ticket(s) keep running - disarm the ticker-v schedule"
-                + " (.harness/ticker-state.json enabled:false + automation delete)"
+                + " (ticker-setup.ps1 -Disable pauses the ticker-v record)"
                 + " to stop dispatch too"
             : "";
     return new Result(

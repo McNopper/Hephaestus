@@ -97,6 +97,8 @@ Three ideas hold it together:
 | [`eclipse/QUALITY.md`](eclipse/QUALITY.md) | the code-quality gate every `.\build.ps1 verify` runs |
 | [`docs/new-machine-setup.md`](docs/new-machine-setup.md) | setup runbook for bringing a fresh machine up |
 | [`docs/own-project.md`](docs/own-project.md) | wiring the harness to YOUR own project (store layout, config, tickets, waves, gate) |
+| [`docs/README.md`](docs/README.md) | the map of `docs/` - what each document is, which records belong together (family maps), where to start |
+| [`docs/release-cadence-flow.md`](docs/release-cadence-flow.md) | how a release is cut - the evidence gate, the owner's explicit GO, the flow (`eclipse/releng/release.ps1` is human-only) |
 
 ## What works with and without Eclipse
 

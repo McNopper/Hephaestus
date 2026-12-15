@@ -151,8 +151,9 @@ Grammar rules that hold with it:
   queue; say what decision is needed, not how to build it.
 - Machine-keeping operations ARE yours (they keep the pipeline alive, they do not
   build product) - and they are **outcomes, verified by read-back, never by tool
-  identity**: tickers armed (the `ticker-v` automation record or
-  `.harness/ticker-state.json`), the
+  identity**: tickers armed (the `ticker-v` automation record's own status -
+  `active` armed, `paused`/absent disarmed, one source of truth since T-293;
+  `.harness/ticker-state.json` is retired), the
   `tasks` server connected (the `task_*` tools answering again), a steward's
   shell-bound duty done (the outcome re-read, not the delegate's word). The
   non-shell route: the MCP connect endpoint (`POST /api/experimental/mcp/tasks/connect`);

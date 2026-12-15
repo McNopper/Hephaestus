@@ -24,6 +24,7 @@ import com.opencode.ide.ui.internal.UiActivator;
 import com.opencode.ide.ui.internal.ViewLoadSupport;
 import com.opencode.ide.ui.model.AgentSessions;
 import com.opencode.ide.ui.model.CwdCheck;
+import com.opencode.ide.ui.model.LocationReload;
 import com.opencode.ide.ui.model.McpServerRows;
 import com.opencode.ide.ui.model.MigrationBanner;
 import com.opencode.ide.ui.model.PendingQuestions;
@@ -634,6 +635,32 @@ public class ServerView extends ViewPart implements Refreshable {
         "Connect this server's auth-method integrations (v2 /api/integration - key, command and"
             + " OAuth flows)");
     menu.add(integrations);
+    // T-288: the stored credentials' label management (rename/activate/remove) -
+    // the management counterpart of the integrations connect surface above
+    org.eclipse.jface.action.Action credentials =
+        new org.eclipse.jface.action.Action("Credentials\u2026") {
+          @Override
+          public void run() {
+            showCredentials();
+          }
+        };
+    credentials.setToolTipText(
+        "Rename, activate or remove this server's stored credentials (v2 /api/credential)");
+    menu.add(credentials);
+    // T-287: reload the service's configuration (v2 POST /api/location/reload) - the
+    // config-scoped counterpart of the toolbar's Reconnect (transport only): the long-lived
+    // shared service re-reads edited config files HERE. Destructive-adjacent (pending
+    // permissions/forms are cancelled), so it confirms before acting.
+    org.eclipse.jface.action.Action reloadConfiguration =
+        new org.eclipse.jface.action.Action("Reload configuration\u2026") {
+          @Override
+          public void run() {
+            reloadLocationConfiguration();
+          }
+        };
+    reloadConfiguration.setToolTipText(
+        "Make this server re-read its configuration files (v2 POST /api/location/reload)");
+    menu.add(reloadConfiguration);
     viewer.getControl().setMenu(menu.createContextMenu(viewer.getControl()));
     menu.addMenuListener(
         manager -> {
@@ -657,6 +684,7 @@ public class ServerView extends ViewPart implements Refreshable {
           mcpManage.setEnabled(target.mcpDetails());
           savedPermissions.setEnabled(target.mcpDetails());
           integrations.setEnabled(target.mcpDetails());
+          reloadConfiguration.setEnabled(target.mcpDetails());
         });
     getSite().registerContextMenu(menu, viewer);
   }
@@ -923,6 +951,65 @@ public class ServerView extends ViewPart implements Refreshable {
       return;
     }
     new IntegrationsDialog(getSite().getShell(), owner.client, owner.label).open();
+  }
+
+  /**
+   * T-288: the stored credentials' label management (rename/activate/remove). Scoped like the
+   * integrations dialog above: the owning server only decides WHICH connection to ask; load and
+   * write failures degrade to the dialog's feedback line, never an error popup.
+   */
+  private void showCredentials() {
+    ServerNode owner = selectedOwner();
+    if (owner == null || owner.client == null) {
+      return;
+    }
+    new CredentialsDialog(getSite().getShell(), owner.client).open();
+  }
+
+  /**
+   * T-287: reload the service's configuration (v2 POST /api/location/reload) and report the
+   * reloaded location (v2 GET /api/location) — the config-scoped counterpart of {@link
+   * #reconnect()}, which only recycles the transport. The openapi semantics are destructive
+   * adjacent (every loaded location is shut down and rebuilt; pending permission requests and forms
+   * are cancelled), so the action confirms before acting. The reload runs through {@link
+   * ViewLoadSupport} like every action's IO; a failed reload is an error dialog, and a reload whose
+   * follow-up location read failed still reports honestly (the outcome line stands, the read
+   * failure is named).
+   */
+  private void reloadLocationConfiguration() {
+    ServerNode owner = selectedOwner();
+    if (owner == null || owner.client == null) {
+      return;
+    }
+    OpencodeClient client = owner.client;
+    if (!org.eclipse.jface.dialogs.MessageDialog.openConfirm(
+        getSite().getShell(), "Reload configuration", LocationReload.confirmText())) {
+      return;
+    }
+    ViewLoadSupport.load(
+        "Reloading configuration",
+        () -> {
+          client.reloadLocation();
+          try {
+            return LocationReload.of(client.getLocation());
+          } catch (Exception e) {
+            return LocationReload.unreadable(e.getMessage());
+          }
+        },
+        info -> {
+          if (viewer != null && !viewer.getControl().isDisposed()) {
+            showDocument("Reload configuration", info.dialogText());
+            refresh();
+          }
+        },
+        error -> {
+          if (viewer != null && !viewer.getControl().isDisposed()) {
+            org.eclipse.jface.dialogs.MessageDialog.openError(
+                getSite().getShell(),
+                "Reload failed",
+                "The configuration reload did not complete: " + ViewLoadSupport.message(error));
+          }
+        });
   }
 
   /** Read-only agent definition dialog: mode, description, model. */

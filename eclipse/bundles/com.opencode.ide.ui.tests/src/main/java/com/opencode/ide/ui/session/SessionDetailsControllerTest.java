@@ -12,6 +12,7 @@ import com.opencode.ide.client.model.ChatEntry;
 import com.opencode.ide.client.model.ChatMessageInfo;
 import com.opencode.ide.client.model.ChatPart;
 import com.opencode.ide.client.model.Session;
+import com.opencode.ide.client.model.SessionContextUsage;
 import com.opencode.ide.client.model.SessionStatus;
 import com.opencode.ide.client.model.SkillInfo;
 import com.opencode.ide.ui.session.SessionDetailsController.MessageRow;
@@ -77,26 +78,6 @@ public class SessionDetailsControllerTest {
   private static Session sessionWithCost(Double cost) {
     return new Session(
         "ses_1", null, "Session One", null, null, null, TIME, cost, null, null, null);
-  }
-
-  /** T-151: a catalog entry with a context window (the {@code % used} denominator). */
-  private static com.opencode.ide.client.model.Model modelWithLimit(
-      String providerId, String id, long context) {
-    return new com.opencode.ide.client.model.Model(
-        id,
-        id,
-        providerId,
-        null,
-        null,
-        null,
-        null,
-        null,
-        new com.opencode.ide.client.model.Model.Limit(context, 0),
-        null,
-        null,
-        null,
-        null,
-        null);
   }
 
   private static Session session() {
@@ -278,13 +259,11 @@ public class SessionDetailsControllerTest {
   // ---------- T-151: the TUI sidebar's Context block ----------
 
   @Test
-  public void contextBlockUsesTheTuiWordingFromTheAssembledContext() {
+  public void contextBlockRendersTheServerNumbersInTheTuiWording() {
     client.sessions = List.of(sessionWithCost(9.96));
-    client.context =
-        List.of(
-            new ChatEntry(
-                assistant("a1", "prov", null, new Session.Tokens(600_000, 0, 0, null)), List.of()));
-    client.models = List.of(modelWithLimit("prov", "llm-2", 1_000_000L));
+    client.sessionContextUsage =
+        new SessionContextUsage(
+            "ses_1", 600_900, new SessionContextUsage.Window(600_000, 1_000_000));
 
     SessionDetails snapshot = new SessionDetailsController("ses_1", () -> client).load();
 
@@ -300,7 +279,8 @@ public class SessionDetailsControllerTest {
   @Test
   public void contextBlockHidesWithoutUsageAndWithoutCost() {
     client.sessions = List.of(sessionWithCost(null));
-    client.context = List.of();
+    client.sessionContextUsage =
+        new SessionContextUsage("ses_1", 0, new SessionContextUsage.Window(0, 1_000_000));
 
     SessionDetails snapshot = new SessionDetailsController("ses_1", () -> client).load();
 
@@ -310,7 +290,8 @@ public class SessionDetailsControllerTest {
   @Test
   public void contextBlockShowsCostOnlyWhenNothingUsage() {
     client.sessions = List.of(sessionWithCost(0.5));
-    client.context = List.of();
+    client.sessionContextUsage =
+        new SessionContextUsage("ses_1", 0, new SessionContextUsage.Window(0, 1_000_000));
 
     SessionDetails snapshot = new SessionDetailsController("ses_1", () -> client).load();
 
@@ -321,9 +302,9 @@ public class SessionDetailsControllerTest {
   }
 
   @Test
-  public void contextBlockHidesWhenTheContextCallFails() {
+  public void contextBlockHidesWhenTheUsageCallFails() {
     client.sessions = List.of(sessionWithCost(9.96));
-    client.contextFails = true;
+    client.usageFails = true;
 
     SessionDetails snapshot = new SessionDetailsController("ses_1", () -> client).load();
 
@@ -332,20 +313,17 @@ public class SessionDetailsControllerTest {
   }
 
   @Test
-  public void contextBlockKeepsTokensWhenTheModelCatalogFails() {
+  public void contextBlockKeepsTokensWhenTheServerResolvedNoLimit() {
     client.sessions = List.of(sessionWithCost(9.96));
-    client.context =
-        List.of(
-            new ChatEntry(
-                assistant("a1", "prov", null, new Session.Tokens(7_000, 0, 0, null)), List.of()));
-    client.modelsFail = true;
+    client.sessionContextUsage =
+        new SessionContextUsage("ses_1", 7_000, new SessionContextUsage.Window(7_000, 0));
 
     SessionDetails snapshot = new SessionDetailsController("ses_1", () -> client).load();
 
     assertTrue("block present", snapshot.context() != null);
     assertEquals("7,000 tokens", snapshot.context().tokens());
     assertNull(
-        "no catalog -> no percent, like the TUI with an unknown model",
+        "no resolved limit -> no percent, like the TUI with an unknown model",
         snapshot.context().percent());
     assertEquals("$9.96 spent", snapshot.context().spent());
   }
@@ -515,6 +493,35 @@ public class SessionDetailsControllerTest {
     assertTrue(
         "an unreadable catalog degrades to empty", //
         new SessionDetailsController("ses_1", () -> client).skills().isEmpty());
+  }
+
+  /** T-285: the shell list rides through for the terminal picker and degrades to empty. */
+  @Test
+  public void shellsReturnTheServerListAndDegradeToEmpty() {
+    client.shells =
+        List.of(
+            new com.opencode.ide.client.model.ShellExecutable(
+                "C:\\Windows\\system32\\cmd.exe", "cmd", true),
+            new com.opencode.ide.client.model.ShellExecutable(
+                "C:\\Program Files\\Git\\bin\\bash.exe", "bash", true));
+
+    List<com.opencode.ide.client.model.ShellExecutable> shells =
+        new SessionDetailsController("ses_1", () -> client).shells();
+
+    assertEquals(2, shells.size());
+    assertEquals("cmd", shells.get(0).name());
+
+    client.throwOnGetShellConfig = true;
+    assertTrue(
+        "an unreadable shell list degrades to empty (the terminal then spawns with the default)",
+        new SessionDetailsController("ses_1", () -> client).shells().isEmpty());
+  }
+
+  /** A null list reads as empty - the picker never opens, the default is kept. */
+  @Test
+  public void shellsOfANullListAreEmpty() {
+    client.shells = null;
+    assertTrue(new SessionDetailsController("ses_1", () -> client).shells().isEmpty());
   }
 
   @Test
@@ -862,33 +869,24 @@ public class SessionDetailsControllerTest {
     OpencodeException attachFailure;
     List<SkillInfo> skills = List.of();
     String listSkillsDirectory;
+    List<com.opencode.ide.client.model.ShellExecutable> shells = List.of();
     boolean throwOnListSkills;
+    boolean throwOnGetShellConfig;
     String generateSessionId;
     String generatePrompt;
     String generateAnswer;
     OpencodeException generateFailure;
 
-    // T-151: the assembled context + model catalog behind the Context block
-    List<ChatEntry> context = List.of();
-    boolean contextFails;
-    List<com.opencode.ide.client.model.Model> models = List.of();
-    boolean modelsFail;
+    // T-292: the server's context accounting behind the Context block
+    SessionContextUsage sessionContextUsage;
+    boolean usageFails;
 
     @Override
-    public List<ChatEntry> getSessionContext(String sessionId) throws OpencodeException {
-      if (contextFails) {
-        throw new OpencodeException("context unreadable");
+    public SessionContextUsage getSessionContextUsage(String sessionId) throws OpencodeException {
+      if (usageFails) {
+        throw new OpencodeException("context usage unreadable");
       }
-      return context;
-    }
-
-    @Override
-    public List<com.opencode.ide.client.model.Model> getModels(String directory)
-        throws OpencodeException {
-      if (modelsFail) {
-        throw new OpencodeException("catalog unreadable");
-      }
-      return models;
+      return sessionContextUsage;
     }
 
     @Override
@@ -1034,6 +1032,15 @@ public class SessionDetailsControllerTest {
       }
       listSkillsDirectory = directory;
       return skills;
+    }
+
+    @Override
+    public List<com.opencode.ide.client.model.ShellExecutable> getShellConfig()
+        throws OpencodeException {
+      if (throwOnGetShellConfig) {
+        throw new OpencodeException("shells unreadable");
+      }
+      return shells;
     }
 
     @Override

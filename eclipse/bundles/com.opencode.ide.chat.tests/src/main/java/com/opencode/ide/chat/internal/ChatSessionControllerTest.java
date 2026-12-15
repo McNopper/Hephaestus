@@ -32,6 +32,7 @@ import com.opencode.ide.client.model.OpencodeEvent;
 import com.opencode.ide.client.model.Provider;
 import com.opencode.ide.client.model.ProviderList;
 import com.opencode.ide.client.model.Session;
+import com.opencode.ide.client.model.SessionContextUsage;
 import com.opencode.ide.client.model.SessionGoal;
 import com.opencode.ide.client.model.SessionStatus;
 import com.opencode.ide.client.model.ShellResult;
@@ -577,6 +578,122 @@ public class ChatSessionControllerTest {
     assertEquals(List.of("git status|ok|exited"), renderer.shells);
   }
 
+  // ---------- inline web search (T-284) ----------
+
+  @Test
+  public void inlineWebsearchQueryParsesTheComposerLine() {
+    assertEquals(
+        "rust async runtime", ChatSessionController.inlineWebsearchQuery("?rust async runtime"));
+    assertEquals(
+        "rust async runtime", ChatSessionController.inlineWebsearchQuery("? rust async runtime"));
+    assertNull(ChatSessionController.inlineWebsearchQuery("explain this"));
+    assertNull(ChatSessionController.inlineWebsearchQuery("what?")); // not at the start
+    assertNull(ChatSessionController.inlineWebsearchQuery("?")); // nothing searchable
+    assertNull(ChatSessionController.inlineWebsearchQuery(" ? space first"));
+    assertNull(ChatSessionController.inlineWebsearchQuery(null));
+  }
+
+  /**
+   * The judge's flow: the provider list first (the pure read), then the search with NO providerID
+   * (the server picks its default - live probe 2026-12-15) - and the strip rides the EXISTING
+   * appendShell channel. A search is session-less: no session is created.
+   */
+  @Test
+  public void runWebsearchReadsProvidersThenSearchesAndRendersTheResultStrip() {
+    connection.client.websearchProviders = List.of(Map.of("id", "tinyfish", "name", "TinyFish"));
+    connection.client.websearchResult =
+        Map.of("providerID", "tinyfish", "results", List.of(Map.of("url", "https://example.com")));
+
+    controller.runWebsearch("opencode v2");
+    drainBackground();
+
+    assertEquals(List.of("?opencode v2"), renderer.users);
+    assertEquals(1, connection.client.websearchProviderCalls);
+    assertEquals(List.of("opencode v2|null"), connection.client.websearchCalls);
+    assertEquals(
+        List.of(
+            "websearch opencode v2|"
+                + WebsearchBlocks.resultText(connection.client.websearchResult)
+                + "|completed"),
+        renderer.shells);
+    assertFalse(controller.isSending()); // a search is never a sending state
+    assertTrue("a search is session-less", connection.client.createdSessions.isEmpty());
+    assertTrue(
+        "the strip's command names the action, not a shell invocation",
+        renderer.shells.get(0).startsWith("websearch opencode v2|"));
+  }
+
+  /** An empty provider list means nothing to search with - the search call never happens. */
+  @Test
+  public void runWebsearchWithoutProvidersSkipsTheSearch() {
+    controller.runWebsearch("opencode v2");
+    drainBackground();
+
+    assertEquals(1, connection.client.websearchProviderCalls);
+    assertTrue(connection.client.websearchCalls.isEmpty());
+    assertEquals(
+        List.of("websearch opencode v2|null|no web search providers are configured on the server"),
+        renderer.shells);
+  }
+
+  /** A failed provider read renders the failed strip - the search never happens. */
+  @Test
+  public void runWebsearchProviderReadFailureRendersAFailedStripWithoutSearching() {
+    connection.client.websearchProvidersFailure = new OpencodeException("providers unavailable");
+
+    controller.runWebsearch("opencode v2");
+    drainBackground();
+
+    assertEquals(
+        List.of("websearch opencode v2|null|failed: providers unavailable"), renderer.shells);
+    assertTrue(connection.client.websearchCalls.isEmpty());
+  }
+
+  @Test
+  public void runWebsearchFailureRendersAFailedStrip() {
+    connection.client.websearchProviders = List.of(Map.of("id", "exa", "name", "Exa"));
+    connection.client.websearchFailure = new OpencodeException("the search timed out");
+
+    controller.runWebsearch("opencode v2");
+    drainBackground();
+
+    assertEquals(1, connection.client.websearchProviderCalls);
+    assertEquals(
+        List.of("websearch opencode v2|null|failed: the search timed out"), renderer.shells);
+  }
+
+  @Test
+  public void runWebsearchBlankQueryShowsNotice() {
+    controller.runWebsearch("   ");
+
+    assertEquals(List.of("⚠ Empty web search - nothing to search for."), renderer.notices);
+    assertTrue(renderer.users.isEmpty());
+    assertEquals(0, connection.client.websearchProviderCalls);
+    assertTrue(connection.client.websearchCalls.isEmpty());
+  }
+
+  @Test
+  public void runWebsearchWorksWhileAReplyIsInFlight() {
+    host.holdBackground = true;
+    controller.send(
+        new ChatSessionController.OutgoingMessage(null, "prov", "m1", null, null, "hi"));
+    assertTrue(controller.isSending());
+
+    connection.client.websearchProviders = List.of(Map.of("id", "exa", "name", "Exa"));
+    connection.client.websearchResult = Map.of("providerID", "exa", "results", List.of());
+    controller.runWebsearch("opencode v2");
+    drainBackground();
+
+    assertEquals(1, connection.client.websearchProviderCalls);
+    assertEquals(List.of("opencode v2|null"), connection.client.websearchCalls);
+    assertEquals(
+        List.of(
+            "websearch opencode v2|"
+                + WebsearchBlocks.resultText(connection.client.websearchResult)
+                + "|completed"),
+        renderer.shells);
+  }
+
   @Test
   public void resumeReplaysShellRunsAsTranscriptRows() {
     connection.client.history =
@@ -1052,6 +1169,60 @@ public class ChatSessionControllerTest {
     assertEquals(1, connection.client.abortCalls.size());
     assertTrue(renderer.notices.contains("⚠ Abort failed: nope"));
     assertTrue(host.infos.contains("ERROR abort failed for session ses_9"));
+  }
+
+  /**
+   * T-300 (AC1): the abort operation reclaims the aborted session's in-flight shells - the reclaim
+   * step runs in the same abort flow, scoped to the session and the connection's working directory.
+   * A failed abort skips the reclaim (nothing was aborted).
+   */
+  @Test
+  public void abortReclaimsTheSessionShellsInTheSameAbortOperation() {
+    connection.workingDirectory = "C:/work/repo";
+    controller.resume("ses_9");
+    host.holdBackground = true;
+    controller.send(
+        new ChatSessionController.OutgoingMessage(null, "prov", "m1", null, null, "hi"));
+    controller.abort();
+    host.holdBackground = false;
+    drainBackground();
+
+    assertEquals(List.of("ses_9"), connection.client.abortCalls);
+    assertEquals(List.of("ses_9:C:/work/repo"), connection.client.reclaimCalls);
+
+    // the failed-abort path never reaches the reclaim
+    connection.client.abortFailure = new OpencodeException("nope");
+    connection.client.reclaimCalls.clear();
+    controller.resume("ses_9");
+    host.holdBackground = true;
+    controller.send(
+        new ChatSessionController.OutgoingMessage(null, "prov", "m1", null, null, "hi"));
+    controller.abort();
+    host.holdBackground = false;
+    drainBackground();
+    assertTrue("no reclaim after a failed abort", connection.client.reclaimCalls.isEmpty());
+  }
+
+  /** T-300: the reclaim is best-effort - its failure never becomes an abort failure. */
+  @Test
+  public void abortSucceedsEvenWhenReclamationFails() {
+    connection.client.reclaimFailure = new OpencodeException("shell list exploded");
+    controller.resume("ses_9");
+    host.holdBackground = true;
+    controller.send(
+        new ChatSessionController.OutgoingMessage(null, "prov", "m1", null, null, "hi"));
+    controller.abort();
+    host.holdBackground = false;
+    drainBackground();
+
+    assertEquals(List.of("ses_9"), connection.client.abortCalls);
+    assertTrue(
+        "the reclamation failure is logged where it happened",
+        host.infos.contains("ERROR abort reclamation failed for session ses_9"));
+    assertFalse(
+        "the user is not told the abort failed",
+        renderer.notices.stream().anyMatch(n -> n.contains("Abort failed")));
+    assertFalse(controller.isSending());
   }
 
   // ---------- pending queue (TUI-style typing ahead) ----------
@@ -1938,61 +2109,33 @@ public class ChatSessionControllerTest {
   // ---------- status strip (T-149): the TUI prompt footer's visible status ----------
 
   /**
-   * The TUI's context-usage math ported to {@link ChatSessionController#contextUsageLabel}: the
-   * LAST assistant with usage, all five token fields summed, percent of the matched model's {@code
-   * limit.context} - and every way the segment hides (no usage, unknown model -> value without
-   * percent, completed compaction as the newest event, zero-sum usage).
+   * T-292: the context-usage numbers are SERVER truth - {@link
+   * ChatSessionController#contextUsageLabel(SessionContextUsage)} maps the probed route payload
+   * ({@code window.measured} over {@code window.limit}) into the TUI's footer wording, and every
+   * way the segment hides (unusable payload, zero measured, server-side no-limit -> value without
+   * percent).
    */
   @Test
-  public void contextUsageLabelPortsTheTuiMath() {
-    Map<String, Long> limits = Map.of("prov/mod", 1_000_000L);
+  public void contextUsageLabelRendersTheServerNumbersInTuiWording() {
+    assertEquals(
+        "measured over the resolved window limit",
+        "779.2K (78%)",
+        ChatSessionController.contextUsageLabel(
+            new SessionContextUsage(
+                "ses_1", 783_626, new SessionContextUsage.Window(779_175, 1_000_000))));
 
     assertEquals(
-        "5 fields summed, percent of limit.context",
-        "61.6K (6%)",
+        "no resolved limit: value without percent",
+        "119.1K",
         ChatSessionController.contextUsageLabel(
-            List.of(
-                entry("u1", "user", "hi"),
-                assistantUsageEntry("a1", tokens(60000, 1000, 500, 100, 10))),
-            limits));
+            new SessionContextUsage("ses_1", 120_935, new SessionContextUsage.Window(119_134, 0))));
 
-    assertEquals(
-        "unknown model: value without percent (TUI util/session.ts)",
-        "61.6K",
-        ChatSessionController.contextUsageLabel(
-            List.of(assistantUsageEntry("a1", tokens(60000, 1000, 500, 100, 10))), Map.of()));
+    assertNull("no payload hides the segment", ChatSessionController.contextUsageLabel(null));
 
     assertNull(
-        "no assistant usage yet hides the segment",
-        ChatSessionController.contextUsageLabel(List.of(entry("u1", "user", "hi")), limits));
-
-    assertEquals(
-        "a completed compaction moves the boundary - only steps after it count",
-        "100.0K (10%)",
+        "zero measured (nothing counted yet) hides the segment",
         ChatSessionController.contextUsageLabel(
-            List.of(
-                assistantUsageEntry("a1", tokens(900000, 0, 0, 0, 0)),
-                compactionEntry(
-                    "c1", new ChatEntry.Compaction("completed", "sum", null, null, false)),
-                assistantUsageEntry("a2", tokens(100000, 0, 0, 0, 0))),
-            limits));
-
-    assertNull(
-        "a completed compaction with no assistant step after it hides the segment",
-        ChatSessionController.contextUsageLabel(
-            List.of(
-                assistantUsageEntry("a1", tokens(900000, 0, 0, 0, 0)),
-                compactionEntry(
-                    "c1", new ChatEntry.Compaction("completed", "sum", null, null, false))),
-            limits));
-
-    assertNull(
-        "zero-sum usage hides the segment and does NOT fall through to older steps",
-        ChatSessionController.contextUsageLabel(
-            List.of(
-                assistantUsageEntry("a1", tokens(60000, 1000, 500, 100, 10)),
-                assistantUsageEntry("a2", tokens(0, 0, 0, 0, 0))),
-            limits));
+            new SessionContextUsage("ses_1", 0, new SessionContextUsage.Window(0, 1_000_000))));
   }
 
   /** The TUI footer's cost segment: USD format, hidden when nothing was spent. */
@@ -2005,14 +2148,14 @@ public class ChatSessionControllerTest {
     assertEquals("$1,234.50", ChatSessionController.costLabel(1234.5));
   }
 
-  /** Resume computes the strip from server truth: message list + session cost + goal RPC. */
+  /**
+   * Resume computes the strip from server truth: the context-usage route + session cost + goal RPC.
+   */
   @Test
   public void resumePushesTheStatusStripWithContextCostAndGoal() {
-    connection.client.history =
-        List.of(
-            entry("u1", "user", "hi"),
-            assistantUsageEntry("a1", tokens(60000, 1000, 500, 100, 10)));
-    connection.client.models = List.of(modelWithContext("prov", "mod", 1_000_000L));
+    connection.client.sessionContextUsage =
+        new SessionContextUsage(
+            "ses_42", 61_600, new SessionContextUsage.Window(61_600, 1_000_000));
     connection.client.sessionResult = sessionWithCost("ses_42", 9.96);
     connection.client.goalResult =
         new SessionGoal("g-1", "Ship it", "active", null, 1, 10, null, null);
@@ -2030,8 +2173,9 @@ public class ChatSessionControllerTest {
   /** New Session hides the strip (no session = no status), never a stale previous session. */
   @Test
   public void newSessionClearsTheStatusStrip() {
-    connection.client.history = List.of(assistantUsageEntry("a1", tokens(60000, 0, 0, 0, 0)));
-    connection.client.models = List.of(modelWithContext("prov", "mod", 1_000_000L));
+    connection.client.sessionContextUsage =
+        new SessionContextUsage(
+            "ses_42", 60_000, new SessionContextUsage.Window(60_000, 1_000_000));
     connection.client.sessionResult = sessionWithCost("ses_42", 9.96);
     controller.resume("ses_42");
     drainBackground();
@@ -2244,11 +2388,10 @@ public class ChatSessionControllerTest {
    */
   @Test
   public void pendingRevertHidesTheContextSegment() {
-    connection.client.history =
-        List.of(
-            entry("u1", "user", "hi"),
-            assistantUsageEntry("a1", tokens(60000, 1000, 500, 100, 10)));
-    connection.client.models = List.of(modelWithContext("prov", "mod", 1_000_000L));
+    connection.client.history = List.of(entry("u1", "user", "hi"));
+    connection.client.sessionContextUsage =
+        new SessionContextUsage(
+            "ses_42", 61_600, new SessionContextUsage.Window(61_600, 1_000_000));
     controller.resume("ses_42");
     drainBackground();
     String shown = renderer.statusStrips.get(renderer.statusStrips.size() - 1);
@@ -2261,7 +2404,7 @@ public class ChatSessionControllerTest {
     String hidden = renderer.statusStrips.get(renderer.statusStrips.size() - 1);
     assertTrue("context hidden while reverted: " + hidden, hidden.startsWith("null|"));
 
-    // redo clears the boundary: the segment comes back from the served list
+    // redo clears the boundary: the segment comes back from the usage route
     controller.redoReverted();
     drainBackground();
     String restored = renderer.statusStrips.get(renderer.statusStrips.size() - 1);
@@ -3764,25 +3907,6 @@ public class ChatSessionControllerTest {
     return new ChatEntry(info, List.of(new ChatPart("text", "answer", null, null)));
   }
 
-  /** A model with a context window (T-149): the strip's percent segment source. */
-  private static Model modelWithContext(String providerId, String modelId, long context) {
-    return new Model(
-        modelId,
-        modelId,
-        providerId,
-        null,
-        null,
-        null,
-        null,
-        null,
-        new Model.Limit(context, 0),
-        null,
-        null,
-        null,
-        null,
-        null);
-  }
-
   /** Token usage for a history row (T-149): input/output/reasoning + the two cache fields. */
   private static Session.Tokens tokens(
       long input, long output, long reasoning, long cacheRead, long cacheWrite) {
@@ -4297,6 +4421,41 @@ public class ChatSessionControllerTest {
           : new ShellResult("msg_shell_1", null, command, "exited", "ok");
     }
 
+    // ---------- T-284: the websearch verbs ----------
+
+    /** What the provider list answers ({@code null} = the empty list). */
+    List<Map<String, Object>> websearchProviders;
+
+    OpencodeException websearchProvidersFailure;
+
+    int websearchProviderCalls;
+
+    /** The searches, recorded as {@code query|providerID} ({@code null} providerID = omitted). */
+    final List<String> websearchCalls = new ArrayList<>();
+
+    /** The answer the fake's search returns ({@code null} = an empty answer map). */
+    Map<String, Object> websearchResult;
+
+    OpencodeException websearchFailure;
+
+    @Override
+    public List<Map<String, Object>> listWebsearchProviders() throws OpencodeException {
+      websearchProviderCalls++;
+      if (websearchProvidersFailure != null) {
+        throw websearchProvidersFailure;
+      }
+      return websearchProviders == null ? List.of() : websearchProviders;
+    }
+
+    @Override
+    public Map<String, Object> websearch(String query, String providerId) throws OpencodeException {
+      websearchCalls.add(query + "|" + providerId);
+      if (websearchFailure != null) {
+        throw websearchFailure;
+      }
+      return websearchResult == null ? Map.of() : websearchResult;
+    }
+
     @Override
     public ChatEntry sendMessage(ChatRequest request) throws OpencodeException {
       requests.add(request);
@@ -4312,6 +4471,20 @@ public class ChatSessionControllerTest {
       if (abortFailure != null) {
         throw abortFailure;
       }
+    }
+
+    /** T-300: post-abort reclamation, recorded as {@code sessionId:directory}. */
+    final List<String> reclaimCalls = new ArrayList<>();
+
+    volatile OpencodeException reclaimFailure;
+
+    @Override
+    public int reclaimSessionShells(String sessionId, String directory) throws OpencodeException {
+      reclaimCalls.add(sessionId + ":" + directory);
+      if (reclaimFailure != null) {
+        throw reclaimFailure;
+      }
+      return 0;
     }
 
     @Override
@@ -4348,13 +4521,15 @@ public class ChatSessionControllerTest {
     /** What {@link #getSession} answers; null cost = "no cost segment". */
     volatile Session sessionResult;
 
+    /** What {@link #getSessionContextUsage} answers (T-292: the strip's context segment source). */
+    volatile SessionContextUsage sessionContextUsage;
+
+    volatile OpencodeException contextUsageFailure;
+
     /** What {@link #getSessionGoal} answers (null = no goal / plugin-less server). */
     volatile SessionGoal goalResult;
 
     volatile OpencodeException goalFailure;
-
-    /** The model catalog for the context-percent lookup (empty = no percent). */
-    List<Model> models = List.of();
 
     /** T-149: fire-and-forget goal actions recorded as {@code action}. */
     final List<String> postSessionCommands = new ArrayList<>();
@@ -4367,16 +4542,19 @@ public class ChatSessionControllerTest {
     }
 
     @Override
+    public SessionContextUsage getSessionContextUsage(String sessionId) throws OpencodeException {
+      if (contextUsageFailure != null) {
+        throw contextUsageFailure;
+      }
+      return sessionContextUsage;
+    }
+
+    @Override
     public SessionGoal getSessionGoal(String sessionId) throws OpencodeException {
       if (goalFailure != null) {
         throw goalFailure;
       }
       return goalResult;
-    }
-
-    @Override
-    public List<Model> getModels(String directory) throws OpencodeException {
-      return models;
     }
 
     @Override

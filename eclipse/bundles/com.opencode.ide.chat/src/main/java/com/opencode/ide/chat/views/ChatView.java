@@ -697,7 +697,7 @@ public class ChatView extends ViewPart {
         "Prompt (ENTER sends - while a reply streams, ENTER steers the running turn, "
             + "Alt+ENTER parks the message in the queue; "
             + "Shift+ENTER newline, / commands, \uD83D\uDCCE attach files/images, "
-            + "! shell command)");
+            + "! shell command, ? web search)");
     GridData inputData = new GridData(SWT.FILL, SWT.CENTER, true, false);
     inputData.heightHint = 52;
     input.setLayoutData(inputData);
@@ -1582,6 +1582,16 @@ public class ChatView extends ViewPart {
       input.setText(""); // fires the modify listener, hiding the picker
       clearAttachments();
       controller.runInlineShell(shellCommand);
+      return;
+    }
+    // T-284 (the '?' twin of the '!' shell line): a line starting with '?' runs the rest as an
+    // in-chat web search, the result rendered as a transcript strip. A '?'-prefixed send carries
+    // TEXT ONLY - attached chips are dropped with the submission (the shell line's rule).
+    String websearchQuery = ChatSessionController.inlineWebsearchQuery(text);
+    if (websearchQuery != null) {
+      input.setText(""); // fires the modify listener, hiding the picker
+      clearAttachments();
+      controller.runWebsearch(websearchQuery);
       return;
     }
     promptHistory.record(text); // CP-08: this view's recall list (sent and queued alike)

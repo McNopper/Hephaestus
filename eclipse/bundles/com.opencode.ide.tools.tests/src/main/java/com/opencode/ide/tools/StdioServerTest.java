@@ -169,7 +169,7 @@ public class StdioServerTest {
     int code =
         StdioServer.serve(
             in,
-            new PrintStream(new ByteArrayOutputStream(), true),
+            new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
             new McpDispatcher(new com.opencode.ide.tools.cpp.CppToolProvider()),
             () -> true);
 
@@ -211,7 +211,7 @@ public class StdioServerTest {
     int code =
         StdioServer.serve(
             in,
-            new PrintStream(new ByteArrayOutputStream(), true),
+            new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8),
             new McpDispatcher(new com.opencode.ide.tools.cpp.CppToolProvider()),
             parent);
 

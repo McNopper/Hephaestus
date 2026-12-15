@@ -11,10 +11,13 @@
 # C-C3-3): this script is the ARM touchpoint (arm at kickoff, W-2 step 1).
 # The DISARM touchpoint - a time-boxed horizon end - is the steward's
 # pass-final act, contract-landed in the stage-pipeline skill (kickoff
-# horizon read + horizon enforcement) and executed via the durable disable
-# (.harness/ticker-state.json enabled:false + automation delete) so the
-# watchdog cannot re-arm a horizon-ended run. This script stays arm-only;
-# no dial value is read or stored here (pump invariance, QA-3).
+# horizon read + horizon enforcement) and executed via -Disable: pause the
+# ticker-v automation record(s). The record's own `paused` status IS the
+# durable disable since T-293 (one source of truth; the retired
+# .harness/ticker-state.json flag is gone; probed 2026-12-15: pause
+# survives host cycling and the list reports it) so the watchdog cannot
+# re-arm a horizon-ended run. No dial value is read or stored here
+# (pump invariance, QA-3).
 #
 # Requirements:
 #   - the running opencode service (url + password from service.json, same
@@ -27,9 +30,15 @@
 #   - the stage-pipeline skill (this directory)
 #
 # Usage: pwsh -NoProfile -File ticker-setup.ps1 [-IntervalMinutes 5] [-Cap 4]
+#        arm (default) | -Disable (pause the ticker-v record(s) - the disarm)
+#        | -RunNow (fire one tick now via experimental.automation.run)
+#        | -Status (read-only listing, changes nothing)
 param(
     [int]$IntervalMinutes = 5,
     [int]$Cap = 4,
+    [switch]$Disable,
+    [switch]$RunNow,
+    [switch]$Status,
     [string]$BaseUrl,
     [string]$Token,
     [string]$Directory,
@@ -58,15 +67,8 @@ $auth = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("ope
 # The shared service starts in the home directory, so plain sessions get the
 # user-global config only - pixellab, no task tools (observed live 2026-11-14).
 # Fix: create the tickers as CHILD sessions of a repo-rooted session (children
-# inherit the parent's tools/skills/config context).
-if (-not $ParentSessionId) {
-    $dir0 = if ($Directory) { $Directory } else { (Get-Location).Path }
-    $enc0 = [Uri]::EscapeDataString($dir0)
-    $s = Invoke-RestMethod -Method GET -Uri "$BaseUrl/api/session?directory=$enc0" -Headers @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$Token")) } -TimeoutSec 30
-    $rootSession = $s.data | Where-Object { -not $_.parentID } | Sort-Object { $_.time.updated } -Descending | Select-Object -First 1
-    if (-not $rootSession) { throw "no repo-rooted parent session found - open the harness chat first or pass -ParentSessionId" }
-    $ParentSessionId = $rootSession.id
-}
+# inherit the parent's tools/skills/config context). The parent lookup happens
+# on the ARM path only - the -Status/-Disable/-RunNow forms below exit before it.
 if (-not $Directory) {
     $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
     $common = git -C $scriptDir rev-parse --path-format=absolute --git-common-dir 2>$null
@@ -97,21 +99,77 @@ function Invoke-Api {
 # steward session + a single experimental automation; each tick is ONE pass
 # over all stages in canonical V order under the global spawn cap.
 function Get-TickerSchedule {
-    # ticker-v automations are session-bound (T-052): enumerate the repo's
-    # sessions and query each (GET /api/experimental/automation?sessionID=...);
+    # the list GET takes a directory filter (T-293): ONE call returns every
+    # ticker-v record of this repo - session-bound and directory-bound alike -
+    # so the per-session enumeration this function used before is gone;
     # a response is either a bare array or the v2 {data:[...]} envelope.
-    $sessions = Invoke-Api -Method "GET" -Path "/api/session$suffix"
-    $list = @($sessions); if ($sessions.data) { $list = @($sessions.data) }
-    $found = @()
-    foreach ($ses in $list) {
-        if (-not $ses.id) { continue }
-        $sch = Invoke-Api -Method "GET" -Path "/api/experimental/automation?sessionID=$($ses.id)"
-        $perSession = @($sch); if ($sch.data) { $perSession = @($sch.data) }
-        foreach ($x in $perSession) {
-            if ($x.name -eq "ticker-v") { $found += $x }
+    $sch = Invoke-Api -Method "GET" -Path "/api/experimental/automation$suffix"
+    $perDir = @($sch); if ($sch.data) { $perDir = @($sch.data) }
+    return @($perDir | Where-Object { $_.name -eq "ticker-v" })
+}
+
+# The three record-status forms (T-293, piece 1 + piece 3): each exits BEFORE
+# the arm path, and none touches the parent-session lookup - -Status is the
+# read-only no-op validation form.
+if ($Status) {
+    $listed = @(Get-TickerSchedule)
+    if ($listed.Count -eq 0) {
+        Write-Host "[ticker] status: no ticker-v record for $Directory - disarmed (nothing runs, nothing re-arms)"
+    }
+    foreach ($t in $listed) {
+        $binding = if ($t.sessionID) { "session $($t.sessionID)" } else { "no session (directory-bound)" }
+        Write-Host "[ticker] status: ticker-v $($t.id) status=$($t.status) $binding runs=$($t.runCount) lastOutcome=$($t.lastOutcome)"
+    }
+    exit 0
+}
+if ($Disable) {
+    # the disarm touchpoint: pause every ticker-v record - the record's own
+    # `paused` status IS the durable disable (Gate X probe 2026-12-15: pause
+    # survives host cycling and the list reports it; the watchdog re-arms
+    # against neither a paused nor an absent record)
+    $listed = @(Get-TickerSchedule)
+    if ($listed.Count -eq 0) {
+        Write-Host "[ticker] disarm: no ticker-v record for $Directory - already disarmed"
+        exit 0
+    }
+    foreach ($t in $listed) {
+        if ($t.status -eq "active") {
+            Invoke-Api -Method "POST" -Path "/api/experimental/automation/$($t.id)/pause" | Out-Null
+            Write-Host "[ticker] disarm: paused $($t.id)"
+        } else {
+            Write-Host "[ticker] disarm: $($t.id) already $($t.status)"
         }
     }
-    return $found
+    Write-Host "[ticker] disarm: ticker-v not running - disabled stays durable"
+    exit 0
+}
+if ($RunNow) {
+    # run-now (piece 3): fire ONE tick on demand via experimental.automation.run
+    # (2.4.5 #68034) instead of waiting for the interval. Probed 2026-12-15:
+    # an active record answers 200 and fires (runCount/lastOutcome update); a
+    # paused record answers 400 "Resume the automation before running it" -
+    # the disarmed state is refused here too, by the service itself.
+    $listed = @(Get-TickerSchedule | Where-Object { $_.status -eq "active" })
+    if ($listed.Count -eq 0) {
+        Write-Host "[ticker] run-now: no ACTIVE ticker-v record for $Directory - arm first (a paused record is refused: resume = re-arm via ticker-setup.ps1)"
+        exit 1
+    }
+    $target = $listed | Sort-Object { $_.time.updated } -Descending | Select-Object -First 1
+    $fired = Invoke-Api -Method "POST" -Path "/api/experimental/automation/$($target.id)/run"
+    $f = $fired; if ($f.data) { $f = $f.data }
+    Write-Host "[ticker] run-now: fired $($target.id) (runCount $($f.runCount), lastOutcome $($f.lastOutcome))"
+    exit 0
+}
+
+# Arm path (default): the U-110 parent-session lookup first - the tickers are
+# CHILD sessions of a repo-rooted session so they inherit the harness config.
+if (-not $ParentSessionId) {
+    $dir0 = if ($Directory) { $Directory } else { (Get-Location).Path }
+    $enc0 = [Uri]::EscapeDataString($dir0)
+    $s = Invoke-RestMethod -Method GET -Uri "$BaseUrl/api/session?directory=$enc0" -Headers @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("opencode:$Token")) } -TimeoutSec 30
+    $rootSession = $s.data | Where-Object { -not $_.parentID } | Sort-Object { $_.time.updated } -Descending | Select-Object -First 1
+    if (-not $rootSession) { throw "no repo-rooted parent session found - open the harness chat first or pass -ParentSessionId" }
+    $ParentSessionId = $rootSession.id
 }
 
 # Re-arm guard (C8 step 2, delta #1 fix): look up BEFORE creating. Found +

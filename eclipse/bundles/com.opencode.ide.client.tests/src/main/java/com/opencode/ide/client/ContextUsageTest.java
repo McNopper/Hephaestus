@@ -4,99 +4,89 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.reflect.TypeToken;
-import com.opencode.ide.client.model.ChatEntry;
-import com.opencode.ide.client.model.ChatEntryDeserializer;
 import com.opencode.ide.client.model.ContextUsage;
-import java.util.List;
-import java.util.Map;
+import com.opencode.ide.client.model.SessionContextUsage;
 import org.junit.Test;
 
 /**
- * Unit tests for {@link ContextUsage} - the shared TUI context-usage seam (T-151): the numbers both
+ * Unit tests for {@link ContextUsage} - the shared context-usage seam (T-151): the numbers both
  * Eclipse surfaces render (chat status strip footer dialect, Session Details sidebar dialect) and
- * their formatters. Entries parse through the SAME {@link ChatEntryDeserializer} the production
- * wire path uses, so the tests exercise the real shapes (assistant usage, compaction boundary).
+ * their formatters. Since T-292 the numbers are SERVER truth: the payloads below parse through the
+ * SAME Gson the production wire path uses ({@link SessionContextUsage}, consume-only record), from
+ * the LIVE route shape probed 2026-12-15 at 2.5.1 - the unmapped inspector members
+ * (buckets/steps/cache/media/prompt) must be tolerated by the real parse path.
  */
 public class ContextUsageTest {
 
-  private static final Gson GSON =
-      new GsonBuilder().registerTypeAdapter(ChatEntry.class, new ChatEntryDeserializer()).create();
+  private static final Gson GSON = new Gson();
 
-  private static final String ASSISTANT_WITH_USAGE =
+  /**
+   * The probed envelope TRIMMED to the consumed members plus unmapped ones ({@code throughSeq},
+   * {@code compacted}, {@code compactionCount}, {@code steps}) - exactly what {@code {data:...}}
+   * carries under the v2 envelope (the verb unwraps it).
+   */
+  private static final String PROBED_USAGE =
       """
-      {"id":"a1","type":"assistant","time":{"created":1},
-       "model":{"id":"m1","providerID":"prov","variant":"default"},
-       "tokens":{"input":600000,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},
-       "content":[]}
+      {"sessionID":"ses_1","throughSeq":133349,"compacted":true,"compactionCount":34,
+       "estimatedTotal":783626,
+       "window":{"measured":779175,"limit":1000000,"compactionTrigger":850000,
+                 "reserve":150000,"lastOutput":357,"lastReasoning":388,
+                 "model":{"id":"<model>","providerID":"<provider>","variant":"max"}},
+       "buckets":[{"id":"shell","tokens":240518,"count":9,"items":[]}],
+       "steps":[{"seq":5,"messageID":"msg_1","prompt":18396,"input":17628,"output":148,
+                 "reasoning":277,"cacheRead":768,"cacheWrite":0,"delta":18396,"label":"x"}]}
       """;
 
-  private static final String COMPLETED_COMPACTION =
-      """
-      {"id":"c1","type":"compaction","time":{"created":1},"status":"completed","summary":"kept"}
-      """;
-
-  private static final Map<String, Long> LIMITS = Map.of("prov/m1", 1_000_000L);
-
-  private static List<ChatEntry> entries(String... json) {
-    return GSON.fromJson(
-        "[" + String.join(",", json) + "]",
-        TypeToken.getParameterized(List.class, ChatEntry.class).getType());
+  private static SessionContextUsage usage(String json) {
+    return GSON.fromJson(json, SessionContextUsage.class);
   }
 
-  // ---------- compute (the numbers) ----------
+  // ---------- compute (the numbers, from the server payload) ----------
 
   @Test
-  public void computeSumsFiveFieldsAndPercentOfTheModelLimit() {
-    ContextUsage.Usage usage = ContextUsage.compute(entries(ASSISTANT_WITH_USAGE), LIMITS);
+  public void computeMapsTheProbedPayloadMeasuredOverWindowLimit() {
+    ContextUsage.Usage usage = ContextUsage.compute(usage(PROBED_USAGE));
 
-    assertEquals(600_000L, usage.tokens());
-    assertEquals(Long.valueOf(60L), usage.percent());
+    assertEquals(
+        "tokens = window.measured (the probed session's real number)", 779_175L, usage.tokens());
+    assertEquals("percent = round(measured / limit * 100)", Long.valueOf(78L), usage.percent());
   }
 
   @Test
-  public void computeOmitsThePercentWhenTheModelIsUnknown() {
-    ContextUsage.Usage usage = ContextUsage.compute(entries(ASSISTANT_WITH_USAGE), Map.of());
-
-    assertEquals(600_000L, usage.tokens());
-    assertNull("the TUI omits the percent for an unknown model", usage.percent());
-  }
-
-  @Test
-  public void computeStartsAfterTheNewestCompletedCompaction() {
+  public void computeOmitsThePercentWhenTheServerResolvedNoLimit() {
     ContextUsage.Usage usage =
-        ContextUsage.compute(entries(ASSISTANT_WITH_USAGE, COMPLETED_COMPACTION), LIMITS);
+        ContextUsage.compute(
+            usage(
+                """
+                {"sessionID":"ses_1","estimatedTotal":600000,
+                 "window":{"measured":600000}}
+                """));
 
-    assertNull("a completed compaction with no assistant step after it hides the segment", usage);
+    assertEquals(600_000L, usage.tokens());
+    assertNull(
+        "no resolved limit -> value without percent (the TUI unknown-model shape)",
+        usage.percent());
   }
 
   @Test
-  public void computeHidesOnEmptyInputAndZeroSumUsage() {
-    assertNull(ContextUsage.compute(null, LIMITS));
-    assertNull(ContextUsage.compute(List.of(), LIMITS));
+  public void computeHidesOnUnusablePayloadsAndZeroMeasured() {
+    assertNull(ContextUsage.compute(null));
+    assertNull("no window member", ContextUsage.compute(usage("{\"sessionID\":\"ses_1\"}")));
     assertNull(
-        "zero-sum usage hides and does NOT fall through to older steps",
+        "measured 0 - nothing counted yet - hides the segment",
         ContextUsage.compute(
-            entries(
-                ASSISTANT_WITH_USAGE,
+            usage(
                 """
-                {"id":"a2","type":"assistant","time":{"created":2},
-                 "tokens":{"input":0,"output":0,"reasoning":0},"content":[]}
-                """),
-            LIMITS));
+                {"sessionID":"ses_1","estimatedTotal":0,"window":{"measured":0,"limit":1000000}}
+                """)));
   }
 
   // ---------- the footer dialect (chat status strip / TUI prompt footer) ----------
 
   @Test
   public void footerLabelRendersCompactWithPercentInParentheses() {
-    assertEquals(
-        "600.0K (60%)",
-        ContextUsage.footerLabel(ContextUsage.compute(entries(ASSISTANT_WITH_USAGE), LIMITS)));
-    assertEquals(
-        "600.0K",
-        ContextUsage.footerLabel(ContextUsage.compute(entries(ASSISTANT_WITH_USAGE), Map.of())));
+    assertEquals("600.0K (60%)", ContextUsage.footerLabel(new ContextUsage.Usage(600_000, 60L)));
+    assertEquals("600.0K", ContextUsage.footerLabel(new ContextUsage.Usage(600_000, null)));
     assertNull(ContextUsage.footerLabel(null));
   }
 
@@ -111,19 +101,24 @@ public class ContextUsageTest {
 
   @Test
   public void sidebarLinesUseTheTuiWordingVerbatim() {
-    ContextUsage.Usage usage = ContextUsage.compute(entries(ASSISTANT_WITH_USAGE), LIMITS);
+    ContextUsage.Usage usage = ContextUsage.compute(usage(PROBED_USAGE));
 
     assertEquals(
         "grouped plain numbers, not the compact footer",
-        "600,000 tokens",
+        "779,175 tokens",
         ContextUsage.tokensLine(usage));
-    assertEquals("60% used", ContextUsage.percentLine(usage));
+    assertEquals("78% used", ContextUsage.percentLine(usage));
     assertEquals("$9.96 spent", ContextUsage.spentLine(9.96));
   }
 
   @Test
   public void sidebarLinesHideIndividuallyLikeTheTuiShows() {
-    ContextUsage.Usage noPercent = ContextUsage.compute(entries(ASSISTANT_WITH_USAGE), Map.of());
+    ContextUsage.Usage noPercent =
+        ContextUsage.compute(
+            usage(
+                """
+                {"sessionID":"ses_1","estimatedTotal":600000,"window":{"measured":600000}}
+                """));
 
     assertNull("no percent -> no percent line", ContextUsage.percentLine(noPercent));
     assertNull(ContextUsage.tokensLine(null));
