@@ -51,7 +51,20 @@ function Resolve-Scanner {
     $url = "https://github.com/google/osv-scanner/releases/download/$Version/$($asset.Name)"
     $tmp = "$exe.download"
     Write-Host "downloading $url"
-    Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+    # Bounded retry with backoff: a transient refusal/timeout on a fresh runner must not
+    # fail the scan (CI run 50376316441's first attempt died on exactly one refused
+    # connection). The checksum below stays mandatory on every attempt.
+    $downloaded = $false
+    for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+            $downloaded = $true
+        } catch {
+            Write-Warning "osv-scanner download attempt $attempt/3 failed: $($_.Exception.Message)"
+            if ($attempt -eq 3) { throw }
+            Start-Sleep -Seconds (5 * $attempt)
+        }
+    }
     $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
     if ($actual -ne $asset.Sha256) {
         Remove-Item $tmp -Force
