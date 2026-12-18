@@ -195,6 +195,14 @@ public final class TaskStore {
    */
   private static final Pattern TICKET_ID_REF = Pattern.compile("[A-Z]+-\\d+");
 
+  /**
+   * T-308: the chain marker prefix - RESERVED engine text. Only the chain walk (setBlocked's
+   * escalation) mints markers ({@code [chain: <origin>] }), and chain ownership is keyed on this
+   * prefix (setPaused's and update's overlay doors, clearBlocked's chain loop); ordinary blocker
+   * writes may never claim it - see {@link #requireOrdinaryBlockerText}.
+   */
+  private static final String CHAIN_MARKER_PREFIX = "[chain: ";
+
   private static final String INVALIDATION_BY = "h6";
 
   /** The readiness report's severity order: most urgent kind first. */
@@ -274,6 +282,8 @@ public final class TaskStore {
     if (spec.blocker() != null && !spec.blocker().isBlank() && !bornBlocked) {
       throw new Invalid("blocker requires blocked=true (B-026)");
     }
+    // T-308: a born-blocked reason may not claim the reserved chain marker prefix either
+    requireOrdinaryBlockerText(spec.blocker());
     // U-107 (T-029 decision): ids are minted as prefix + "-%03d" - a prefix that is blank or
     // ends in '-' produces a malformed id (C--001). Reject loudly; never silently sanitize.
     if (spec.idPrefix() != null) {
@@ -550,6 +560,41 @@ public final class TaskStore {
   }
 
   /**
+   * T-308 (the T-278 review's hardening follow-up): the {@code [chain: } marker prefix is RESERVED
+   * engine text - validated at MINT so only engine-minted markers carry it. The chain walk is the
+   * sole minter ({@code [chain: <origin>] }, written straight onto the hop), and the consumers key
+   * chain ownership on the prefix: setPaused's and update's overlay doors (a pending hop is never
+   * parked over its chain) and clearBlocked's chain loop (the origin's clear sweeps exactly its
+   * hops). An ordinary blocker-text write that CLAIMS the prefix would forge that ownership - a
+   * plain blocked ticket would become unparkable at both doors and the named origin's clear would
+   * sweep it as a hop - so every write point that takes a caller's own text refuses it loudly:
+   * {@link #setBlocked}'s reason, {@link #update}'s {@code blocker} field, {@link #create}'s
+   * born-blocked blocker (routeReviewDoubt's escalation text is engine-composed with a fixed prefix
+   * and cannot claim it). With the write surface closed, the marker format (prefix + the origin id
+   * + {@code ] }) is the walk's own record and the consumers' prefix keys are truthful BY
+   * CONSTRUCTION - no consumer-side parsing can substitute: every structural signal a reader could
+   * check (the parsed origin id, {@code resume_to} stamped by {@code enterBlocked}) is producible
+   * by the same ordinary writes, so keying on it would keep the defect class alive. A prose reason
+   * that merely QUOTES the marker (contains, not startsWith) stays legal. File-decoded rows (hand
+   * edits, the pm-import migration) are the write discipline's boundary - store writes go through
+   * the task_* verbs, and a forged blocker in a file is corruption, doctor's territory (since T-309
+   * SEEN there: {@link #inconsistencies} flags any stored blocker claiming the prefix that is not
+   * an engine-minted marker - '[chain: &lt;id&gt;] ' with the origin resolvable live-or-archive).
+   * The live pool's one seam outside the verbs was {@code Task.enterBlocked}'s caller text - named
+   * here and closed since T-309 (package-private to this package) - so every remaining carrier of
+   * the prefix is either this store's own mint or a file-decoded row the doctor reports.
+   */
+  private static void requireOrdinaryBlockerText(String blocker) {
+    if (blocker != null && blocker.startsWith(CHAIN_MARKER_PREFIX)) {
+      throw new Invalid(
+          "blocker text may not start with the reserved chain marker '"
+              + CHAIN_MARKER_PREFIX
+              + "' (T-308: only the chain walk mints it - a hand-crafted prefix would forge"
+              + " chain ownership over the named origin's clear)");
+    }
+  }
+
+  /**
    * T-226 (S1): whether the readiness verdict GATES this claim candidate on its basis. Only a
    * basis-linked ticket can be gated: {@link StageReadiness} routes basis-linked rows to the
    * derivation verdict (WAIT_UPSTREAM until the basis is done/in-review AND carries its artifact,
@@ -741,7 +786,11 @@ public final class TaskStore {
                 applied.add(e.getKey());
               }
               case "blocker" -> {
-                t.blocker = string(e.getValue());
+                String blocker = string(e.getValue());
+                // T-308: the reserved chain marker prefix may not be claimed by an ordinary
+                // field write - only the chain walk mints markers (requireOrdinaryBlockerText)
+                requireOrdinaryBlockerText(blocker);
+                t.blocker = blocker;
                 applied.add(e.getKey());
               }
 
@@ -854,7 +903,7 @@ public final class TaskStore {
             if ("paused".equals(requestedStatus)
                 && t.isBlocked()
                 && t.blocker != null
-                && t.blocker.startsWith("[chain: ")) {
+                && t.blocker.startsWith(CHAIN_MARKER_PREFIX)) {
               throw new Invalid(
                   "a chain-blocked hop is never parked over its pending chain (T-278 rework: the"
                       + " chain walk owns the state until the origin's clear - clear the chain"
@@ -880,6 +929,16 @@ public final class TaskStore {
             // everything else (in-progress, in-review, done, ...) bypasses the resume path
             // and task_claim's ready-only filter.
             requirePausedExitToResume(id, verdict, requestedStatus, t.isBlocked());
+            // T-311 (T-310 seam (b)): this overlay dissolves the blocked state, so it takes the
+            // ONE door out first (Task.leaveBlocked: the reason and the remembered verdict are
+            // forgotten) before the new verdict lands - a live ticket never carries blocked-state
+            // residue. Not for a blocked rewrite (status stays "blocked": the state's fields stay)
+            // and not for done (normalizeBlockedState's done-cleanup is the W-006 door and records
+            // "unblocked (done)" - pinned by TaskStoreSemanticsTest; done-over-blocked was already
+            // residue-free and stays byte-identical).
+            if (!"blocked".equals(requestedStatus) && !"done".equals(requestedStatus)) {
+              leavePlainBlockedStateOnOverlay(t);
+            }
             t.status = requestedStatus;
           }
           // Owner rule 2026-11-20 (the pump): the moment a ticket completes, the tickets
@@ -1338,12 +1397,19 @@ public final class TaskStore {
           // from resume_to (status=paused here would strand resume_to + the [chain: <origin>]
           // marker and let sweeps lift it mid-block). A plain blocked ticket (no marker) stays
           // parkable - the U-038 shutdown flow, pinned by PauseResumeTest.
-          if (t.isBlocked() && t.blocker != null && t.blocker.startsWith("[chain: ")) {
+          if (t.isBlocked() && t.blocker != null && t.blocker.startsWith(CHAIN_MARKER_PREFIX)) {
             throw new Invalid(
                 "a chain-blocked hop is never parked over its pending chain (T-278 rework: the"
                     + " chain walk owns the state until the origin's clear - clear the chain"
                     + " first)");
           }
+          // T-311 (T-310 seam (b)): the park OVERLAYS the blocked state, so it takes the ONE
+          // door out first (Task.leaveBlocked: the reason and the remembered verdict are
+          // forgotten) before the new verdict lands - the U-038 overlay never leaves
+          // blocked-state residue on a live ticket. PLAIN tickets only (the T-310 fix boundary):
+          // the door above refused a blocked chain-marked hop, and a marked hop's blocker/resume_to
+          // are left exactly as today (the deferred T-310 (a)/(c) ruling owns those exits).
+          leavePlainBlockedStateOnOverlay(t);
           t.status = "paused";
           t.assignee = null;
           t.updatedAt = now();
@@ -1358,10 +1424,14 @@ public final class TaskStore {
    * the owner's chain rule (2026-11-20), escalates UP the basis links: the whole ticket chain goes
    * back to the requirement, which is blocked as well. Every hop carries a {@code [chain:
    * <origin>]} marker so clearing the origin walks back DOWN and restores each hop's exact
-   * pre-block state. Chain hops bypass the direct-entry refusals (even a done or paused hop joins -
-   * its state is remembered in resume_to); a hop already blocked keeps its own reason.
+   * pre-block state. The marker is ENGINE-MINTED (T-308): the {@code [chain: } prefix is reserved
+   * to this walk - an ordinary blocker reason may never claim it ({@link
+   * #requireOrdinaryBlockerText}). Chain hops bypass the direct-entry refusals (even a done or
+   * paused hop joins - its state is remembered in resume_to); a hop already blocked keeps its own
+   * reason.
    */
   public Task setBlocked(String project, String id, String blocker, String by) {
+    requireOrdinaryBlockerText(blocker);
     return transaction(
         project,
         data -> {
@@ -1383,7 +1453,7 @@ public final class TaskStore {
           t.updatedAt = now();
           t.history("blocked:" + blocker, by);
           data.changed.add(id);
-          String marker = "[chain: " + id + "] ";
+          String marker = CHAIN_MARKER_PREFIX + id + "] ";
           String next = t.basis;
           while (next != null) {
             Task hop = data.tasks.get(next);
@@ -1418,7 +1488,7 @@ public final class TaskStore {
           t.history("unblocked", by);
           resumeIfPausedOnTerminalBasis(data, t);
           data.changed.add(id);
-          String marker = "[chain: " + id + "] ";
+          String marker = CHAIN_MARKER_PREFIX + id + "] ";
           for (Task u : data.tasks.values()) {
             if (u.isBlocked() && u.blocker != null && u.blocker.startsWith(marker)) {
               u.leaveBlocked();
@@ -2437,6 +2507,43 @@ public final class TaskStore {
         out.add(x.id + ": basis " + x.basis + " does not resolve (live or archive)");
       }
     }
+    // T-309 (the T-308 review's detection follow-up): the corruption-DETECTION half of the
+    // disclosed write boundary. Since T-308 the chain walk is the SOLE minter of the reserved
+    // [chain: prefix, and it always writes '[chain: <origin id>] ' with a real in-project
+    // origin - so a stored blocker claiming the prefix in any other shape (no '<id>] ' close,
+    // an empty id, an origin that resolves neither live nor archive) reached the store outside
+    // the task_* verbs (a hand edit or the pm-import migration - the file-decode seam) and is
+    // forged or corrupt. Detection, not refusal: no verb ever wrote such a row (the ordinary
+    // writes refuse the prefix, requireOrdinaryBlockerText) and the doors below key on the
+    // prefix, so the row must SURFACE rather than silently steer the clear loop's ownership
+    // semantics. Same scoping as the basis row above: live + archive in one pass, origins
+    // resolve live-or-archive in THIS project (like every other store link).
+    for (Task t : pool) {
+      if (t.blocker == null || !t.blocker.startsWith(CHAIN_MARKER_PREFIX)) {
+        continue;
+      }
+      int close = t.blocker.indexOf("] ");
+      String origin = close < 0 ? null : t.blocker.substring(CHAIN_MARKER_PREFIX.length(), close);
+      if (origin == null || origin.isEmpty()) {
+        out.add(
+            t.id
+                + ": blocker claims the reserved chain marker prefix but is no engine-minted"
+                + " marker - the minted shape is '[chain: <id>] ' (T-309: the chain walk is the"
+                + " sole minter since T-308); this row is forged or corrupt - heal by"
+                + " task_update blocker=<plain text> on a live row (or the smallest hand edit on"
+                + " an archived one), then re-run task_doctor");
+      } else if (!byId.containsKey(origin)) {
+        out.add(
+            t.id
+                + ": chain marker names origin '"
+                + origin
+                + "' which does not resolve (live or archive) - an engine-minted marker names"
+                + " its real chain-walk origin (T-309: '[chain: <id>] ' with a resolvable"
+                + " origin is the only minted shape); this row is forged or corrupt - heal by"
+                + " task_update blocker=<plain text> on a live row (or the smallest hand edit on"
+                + " an archived one), then re-run task_doctor");
+      }
+    }
     // T-242: the done-evidence row's ARCHIVE twin (same stage set and statuses as the live row
     // above - the split exists only so each message can name its honest heal path). Artifact-less
     // history is damage, not era-typical (unlike pre-T-175 titles - see the javadoc): T-243 had to
@@ -3108,6 +3215,27 @@ public final class TaskStore {
       }
     }
     return file.toString().replace('\\', '/');
+  }
+
+  /**
+   * T-311 (T-310 seam (b)): the overlay exits' leaveBlocked-equivalent - when a status overlay
+   * DISSOLVES the blocked state it takes the ONE door out ({@link Task#leaveBlocked}) first, before
+   * the new verdict lands, so a live ticket never carries blocked-state residue (reason text next
+   * to {@code blocked:false} - contract untruthfulness: "blocked is a status ... nothing to keep in
+   * sync" held at the doors but not at these overlays).
+   *
+   * <p>PLAIN tickets only - the fix boundary (T-310 rework, LOAD-BEARING): a chain-MARKED hop's
+   * {@code blocker}/{@code resume_to} are left exactly as today - the deferred T-310 (a)/(c) ruling
+   * owns every marked-hop exit. The bare status write is SHARED with the sanctioned T-268 rip on a
+   * chain hop, and consuming its marker here would enact that deferred ruling without its mandatory
+   * "left chain from" history record. The key is the same reserved prefix the overlay doors and
+   * clearBlocked's chain loop key on (T-308: every carrier of the prefix is engine-minted or
+   * doctor-seen corruption - either way the cleanup must not consume it silently).
+   */
+  private static void leavePlainBlockedStateOnOverlay(Task t) {
+    if (t.isBlocked() && (t.blocker == null || !t.blocker.startsWith(CHAIN_MARKER_PREFIX))) {
+      t.leaveBlocked();
+    }
   }
 
   /**

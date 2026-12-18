@@ -19,19 +19,6 @@ import org.junit.Test;
  */
 public class ChainBlockTest extends StoreTestHarness {
 
-  private Task create(String title, String stage, String basis) {
-    return store.create(
-        "p",
-        new TaskStore.CreateSpec(
-            title, null, "task", "developer", "medium", null, null, null, null, null, null, basis),
-        stage);
-  }
-
-  private static boolean historyHas(Task t, String action) {
-    return t.history != null
-        && t.history.stream().anyMatch(h -> h != null && action.equals(h.action()));
-  }
-
   @Test
   public void blockingTheLeafWalksUpToTheRequirementAndClearingWalksBackDown() {
     Task req = create("the requirement", "requirements", null);

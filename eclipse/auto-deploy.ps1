@@ -12,7 +12,7 @@
 #                            NEEDS-HUMAN per the escalation policy
 #
 # Every deploy is recorded on the marker line and appended to
-# .git/opencode-fleet/last-deploy.log (the audit trail).
+# .git/opencode-build/last-deploy.log (the audit trail).
 #
 # B-005 dependency: the stdio tool servers run off staged jar copies
 # stdio MCP launchers live in eclipse/ (tasks-tools.ps1; the retired fleet-tools.ps1 was removed with the fleet in U-110)
@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # 3) record the deploy (marker + audit log) and announce it exactly once
 $repoRoot = Split-Path -Parent $here
-$logDir = Join-Path $repoRoot ".git/opencode-fleet"
+$logDir = Join-Path $repoRoot ".git/opencode-build"
 try {
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     Add-Content -LiteralPath (Join-Path $logDir "last-deploy.log") "$stamp deployed to $EclipseRoot"

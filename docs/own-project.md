@@ -216,8 +216,9 @@ user-typed store root that is really a repo root descends into its
   the fleet was removed with U-110 (no `fleet` key in `opencode.json`, no
   Fleet view, no Enable Fleet button). Unattended work runs on the ticker
   (step 6); the `.git/opencode-fleet/` directory you may still see on disk is
-  only the worktree isolation layer's home (`new-machine-setup.md` →
-  *Machine-local state*).
+  inert residue of the retired worktree isolation layer (gone in T-306 —
+  today's tooling state lives under `.git/opencode-build/`,
+  `new-machine-setup.md` → *Machine-local state*).
 - **Readiness shows WAIT_UPSTREAM forever:** upstream stages need `done`
   tickets linked by basis; unstaged tickets always read NOT_APPLICABLE
   and are never re-dispatched.

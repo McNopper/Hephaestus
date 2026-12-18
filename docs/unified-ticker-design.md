@@ -288,9 +288,13 @@ implement:
   2. `scheduleGet("ticker-v")`:
      - **found (live re-arm, S-3):** REUSE the binding — the same
        `sessionID`, refreshed interval and prompt (DS-002). The
-       schedule-record mechanics (update-in-place vs delete-and-recreate)
-       are Q-001's, routed to Route A — BOTH options must preserve the
-       sessionID binding and leave exactly one schedule (INV-1);
+       schedule-record mechanics are Q-001's, DECIDED in Route A
+       2026-12-18 (T-304): update-in-place via
+       `experimental.automation.update` (id/runCount/state preserved),
+       delete-and-recreate only where a rebind is owed (no record / dead
+       steward binding / a failed edit falls back) - `sessionID` is
+       immutable via update, so the binding is preserved by construction
+       either way (DS-002) and exactly one schedule remains (INV-1);
      - **not found (first arm or post-restart, S-4):** `sessionCreate`
        (child of a repo-rooted parent, title `ticker-v`, C-C), then
        `scheduleCreate` bound to it with the interpolated prompt
@@ -499,7 +503,7 @@ pass-through — nothing invented, nothing dropped:
 
 | Question | Disposition | Rationale |
 |---|---|---|
-| Q-001 (idempotency mechanism: update vs retire-and-recreate by name) | **stays routed to Route A** (implementation, against the actual W1 API) | per [SYS Q-001]/[ARCH]; the design constrains but does not decide: any mechanism must preserve the sessionID binding (DS-002) and leave exactly one schedule |
+| Q-001 (idempotency mechanism: in-place edit vs retire-and-recreate) | **DECIDED in Route A 2026-12-18 (T-304)**: in-place `experimental.automation.update` edit (id/runCount/state preserved; the "the automation API has no update" premise was stale since 2.6.0), retire-and-recreate only where a rebind is owed (no record / dead steward binding / a failed edit falls back) | per [SYS Q-001]/[ARCH]; the design's constraint held: the mechanism preserves the sessionID binding (DS-002 - trivially for the edit, by rebind for the recreate) and leaves exactly one schedule |
 | Q-002 (steward-session accumulation) | **answered — DS-002**: reuse on live re-arm, fresh per service lifetime | the reuse half of [ARCH S-3]'s drain-or-reuse constraint preserves INV-3 with no drain rule; freshness per lifetime answers the lean-fresh concern; the owner's disarm path is the manual fresh escape |
 | Q-003 (one-tick context fit) | **answered — DS-003**: whole-V standing shape + division quota; cursor rejected | per-pass load is already bounded on the expensive axis (spawns ≤ Cap incl. reviewers, briefs and reports bounded by contract); the residual unbounded term (division bursts) gets the quota; the cursor needs new store semantics (contradicts C1's pass-through-fixed contract, [DSG §2]) and would serialize the V (ten ticks minimum per walk) for a throughput gain the contract never needed — correctness is window-independent by design (QA-5, INV-6). If the paired test's live evidence shows real context pressure, the cursor returns as a new basis-driven delta — not silent growth of this one |
 | Q-004 (cadence/cap defaults) | **stays routed** — owner call at arm time (C-F) | per [SYS Q-004]/[ARCH]; the design adds no default and deliberately no new arm-time parameter (the quota is a procedure constant) |

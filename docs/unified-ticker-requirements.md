@@ -270,9 +270,15 @@ resume proof, the retirement check).
 ## Open Questions
 
 - **Q-001:** Idempotency mechanism for FR-003 — client-side lookup by
-  schedule name `ticker-v` with reuse (update the interval), or
-  retire-and-recreate? Decided in design against the actual API surface
-  (does schedule creation/listing support name-based lookup and replace?).
+  schedule name `ticker-v` with in-place edit, or retire-and-recreate?
+  DECIDED 2026-12-18 (T-304, the Route A implementation leg): the W1
+  surface HAS an update since 2.6.0 (`experimental.automation.update` edits
+  a record in place - id, runCount and state preserved), so the mechanism is
+  the in-place PATCH edit; retire-and-recreate survives ONLY where a rebind
+  is owed (no record / dead steward binding / a failed edit falls back),
+  because `sessionID` is immutable via update (probe-proven - which is why
+  rebind keeps retire-and-recreate). The old "the automation API has no
+  update" premise was stale since 2.6.0.
 - **Q-002:** Steward-session accumulation — should re-arm reuse the existing
   `ticker-v` session (history persists) or create a fresh one each time
   (deterministic context)? Lean fresh; design decides.

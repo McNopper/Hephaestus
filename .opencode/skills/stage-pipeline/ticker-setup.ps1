@@ -4,7 +4,8 @@
 # Creates ONE steward session and ONE experimental automation; each tick is
 # ONE pass over all stages in canonical V order under the global spawn cap.
 # Re-running re-arms: the steward binding is reused (refreshed interval +
-# prompt, DS-006 supersession clause), never duplicated - the name-lookup
+# prompt, DS-006 supersession clause) and the record is EDITED IN PLACE via
+# experimental.automation.update (T-304), never duplicated - the name-lookup
 # guard per docs/unified-ticker-design.md §2 C8.
 #
 # Autonomy-spectrum schedule lane (E6; docs/autonomy-spectrum-design.md
@@ -174,11 +175,18 @@ if (-not $ParentSessionId) {
 
 # Re-arm guard (C8 step 2, delta #1 fix): look up BEFORE creating. Found +
 # live steward binding -> reuse it (S-3, DS-002); binding dead (the host
-# cycling eats sessions, T-052) or not found -> fresh steward (S-4). The
-# automation RECORD is retired and re-created either way, bound to the chosen
-# session: the automation API has create/list/get/pause/resume/delete but no
-# update, so Q-001 resolves to retire-and-recreate - a re-arm always
-# refreshes interval + prompt (DS-006) and never duplicates (INV-1/INV-2).
+# cycling eats sessions, T-052) or not found -> fresh steward (S-4). A re-arm
+# always refreshes interval + prompt (DS-006) and never duplicates
+# (INV-1/INV-2). Q-001 RESTATED (T-304, 2026-12-18): the "no update" premise
+# behind retire-and-recreate was STALE - the automation API HAS update since
+# 2.6.0 (PATCH .../automation/{id}, experimental.automation.update,
+# #69833/#69595). A live-binding re-arm now EDITS the record in place (id,
+# runCount and state kept - probed live on 2.6.3, evidence
+# .harness/trash/evidence/T-304-probe-transcript-1*.txt); retire-and-recreate
+# stays ONLY where a REBIND is owed - no record yet, or the steward binding
+# dead - because the update payload carries no sessionID and a sessionID PATCH
+# is silently IGNORED (probed: the binding is immutable; only the prompt target
+# moves, via action.to). Either way the end state is exactly one record.
 $tickers = @(Get-TickerSchedule)
 # The enumeration is eventually-consistent on the live service: a transient EMPTY read on a
 # repo that has armed before made this script conclude "first arm" - it created a SECOND
@@ -207,8 +215,17 @@ if ($binding) {
     $sessionId = if ($session.data) { $session.data.id } else { $session.id }
     if (-not $sessionId) { throw "session creation returned no id" }
 }
+# The record that survives this arm: the newest record when its steward binding
+# is alive (edited in place below via experimental.automation.update), else
+# nothing survives and the create path runs (rebind owed - see the Q-001
+# restatement above). Retire every non-survivor first so the end state is
+# exactly one record whatever the path (INV-1).
+$keep = $null
+if ($binding -and $newest) { $keep = $newest }
 foreach ($t in $tickers) {
-    Invoke-Api -Method "DELETE" -Path "/api/experimental/automation/$($t.id)" | Out-Null
+    if (-not $keep -or $t.id -ne $keep.id) {
+        Invoke-Api -Method "DELETE" -Path "/api/experimental/automation/$($t.id)" | Out-Null
+    }
 }
 $stages = "requirements, system, architecture, design, implementation, test-implementation, test-design, test-architecture, test-system, test-requirements"
 # DS-006 supersession clause (design §2 C3, verbatim; §2 C7 lands it in this
@@ -260,39 +277,72 @@ $prompt =
     "stageless tickets are never divided, claimed or kicked off. After the last stage, close the pass " +
     "with a digest. An empty V is a successful pass. " +
     "SUPERSESSION: this prompt is the current parameterization; it supersedes any earlier tick prompt still visible in this session's history."
-# 2.3.1 rename (#64160): CreatePayload is now {sessionID, name, trigger,
-# action:{type:"prompt", prompt}} - the old {when, prompt} shape is gone.
-$body = @{
-    sessionID = $sessionId
-    name = "ticker-v"
-    trigger = @{ type = "every"; every = "$IntervalMinutes minutes" }
-    action = @{ type = "prompt"; prompt = $prompt }
+$schedule = $null
+if ($keep) {
+    # EDIT IN PLACE (experimental.automation.update, 2.6.0 #69833/#69595):
+    # patch the refreshed trigger + prompt (DS-006), keep id/runCount/state.
+    # Probed semantics (2026-12-18): omitted members are kept, a paused record
+    # STAYS paused through an edit and a done record is reactivated by its new
+    # trigger - so the explicit arm resumes the -Disable pause here (only the
+    # watchdog honors paused as the durable disable; INV-2 unchanged).
+    try {
+        $patch = @{
+            trigger = @{ type = "every"; every = "$IntervalMinutes minutes" }
+            action = @{ type = "prompt"; prompt = $prompt; to = @{ session = $sessionId } }
+        }
+        $schedule = Invoke-Api -Method "PATCH" -Path "/api/experimental/automation/$($keep.id)" -Body $patch
+        $statusAfter = if ($schedule.data) { $schedule.data.status } else { $schedule.status }
+        if ($statusAfter -ne "active") {
+            $schedule = Invoke-Api -Method "POST" -Path "/api/experimental/automation/$($keep.id)/resume"
+            Write-Host "[ticker] re-armed the $statusAfter record $($keep.id) (resume = the explicit arm; paused stays the watchdog's durable disable)"
+        }
+        Write-Host "[ticker] ticker-v re-armed in place: automation $($keep.id) edited (id/runCount/state kept)"
+    } catch {
+        # the edit failed (e.g. the record vanished mid-flight - the enumeration
+        # is eventually consistent): retire-and-recreate is the fallback, so the
+        # end state stays exactly one record (INV-1)
+        Write-Host "[ticker] in-place edit of $($keep.id) failed ($($_.Exception.Message)) - retire-and-recreate fallback"
+        Invoke-Api -Method "DELETE" -Path "/api/experimental/automation/$($keep.id)" | Out-Null
+        $schedule = $null
+    }
 }
-try {
-    $schedule = Invoke-Api -Method "POST" -Path "/api/experimental/automation" -Body $body
-} catch {
-    # duplicate-name race on create (C8 error contract): re-lookup and reuse;
-    # fail only if the second lookup is also inconsistent
-    $raced = Get-TickerSchedule | Select-Object -First 1
-    if (-not $raced) { throw }
-    $schedule = $raced
-    Write-Host "[ticker] create raced an existing ticker-v automation - reused $($schedule.id)"
+if (-not $schedule) {
+    # 2.3.1 rename (#64160): CreatePayload is now {sessionID, name, trigger,
+    # action:{type:"prompt", prompt}} - the old {when, prompt} shape is gone.
+    $body = @{
+        sessionID = $sessionId
+        name = "ticker-v"
+        trigger = @{ type = "every"; every = "$IntervalMinutes minutes" }
+        action = @{ type = "prompt"; prompt = $prompt }
+    }
+    try {
+        $schedule = Invoke-Api -Method "POST" -Path "/api/experimental/automation" -Body $body
+    } catch {
+        # duplicate-name race on create (C8 error contract): re-lookup and reuse;
+        # fail only if the second lookup is also inconsistent
+        $raced = Get-TickerSchedule | Select-Object -First 1
+        if (-not $raced) { throw }
+        $schedule = $raced
+        Write-Host "[ticker] create raced an existing ticker-v automation - reused $($schedule.id)"
+    }
 }
 $scheduleId = if ($schedule.data) { $schedule.data.id } else { $schedule.id }
 if (-not $scheduleId) { throw "automation creation returned no id" }
 # assert exactly one automation and one steward afterwards (C8 step 3, INV-1/INV-2);
 # the enumeration lags the POST by a moment on the live service, so re-read until it
-# settles on EXACTLY ONE (retrying past 0 alone was not enough: a stale duplicate or a
-# lagging delete also transiently misreports - false negatives here made a successful arm
-# look like a failure AND let a real duplicate pass, U-075/T-174-era fixes; same semantics:
-# the end state MUST be exactly one automation bound to this steward)
+# settles on EXACTLY ONE ACTIVE record (retrying past 0 alone was not enough: a stale
+# duplicate or a lagging delete also transiently misreports - false negatives here made
+# a successful arm look like a failure AND let a real duplicate pass, U-075/T-174-era
+# fixes; same semantics: the end state MUST be exactly one ACTIVE automation bound to
+# this steward - armed means active)
 $final = @()
-for ($i = 0; $i -lt 20 -and $final.Count -ne 1; $i++) {
+for ($i = 0; $i -lt 20 -and ($final.Count -ne 1 -or $final[0].status -ne "active"); $i++) {
     $final = @(Get-TickerSchedule)
-    if ($final.Count -ne 1) { Start-Sleep -Milliseconds 500 }
+    if ($final.Count -ne 1 -or $final[0].status -ne "active") { Start-Sleep -Milliseconds 500 }
 }
 if ($final.Count -ne 1) { throw "arming invariant violated: $($final.Count) ticker-v automations exist after arming (INV-1: exactly one)" }
 if ($final[0].sessionID -ne $sessionId) { throw "arming invariant violated: ticker-v automation bound to $($final[0].sessionID), not the steward $sessionId (INV-2)" }
+if ($final[0].status -ne "active") { throw "arming invariant violated: ticker-v automation $($final[0].id) is $($final[0].status) after arming (armed means active)" }
 $sessionsAfter = Invoke-Api -Method "GET" -Path "/api/session$suffix"
 $sessionAfter = @($sessionsAfter); if ($sessionsAfter.data) { $sessionAfter = @($sessionsAfter.data) }
 if (-not ($sessionAfter | Where-Object { $_.id -eq $sessionId })) { throw "arming invariant violated: steward session $sessionId not found on the service (INV-2)" }

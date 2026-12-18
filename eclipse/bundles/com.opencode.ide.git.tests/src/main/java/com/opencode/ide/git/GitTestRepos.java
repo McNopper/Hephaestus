@@ -10,9 +10,9 @@ import java.util.List;
 
 /**
  * Shared real-git fixtures for the git tests (2026-09-23 CPD findings: these helpers were
- * copy-pasted across GitWorktreeManagerTest, StoreGitStatusTest and StoreSyncTest). Everything
- * talks to the REAL git binary in temp directories; a non-zero exit throws with the captured
- * stderr.
+ * copy-pasted across the git tests — originally also GitWorktreeManagerTest, retired with the
+ * worktree isolation layer in T-306, plus StoreGitStatusTest and StoreSyncTest). Everything talks
+ * to the REAL git binary in temp directories; a non-zero exit throws with the captured stderr.
  */
 final class GitTestRepos {
 

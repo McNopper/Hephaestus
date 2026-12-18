@@ -109,7 +109,7 @@ without launching a session); both in the product backlog.
 | FR-001, FR-002, FR-003, FR-008 | Delivered (library level, at the time — since retired per the currency note) | `TaskStore.passStage` as it then stood: one-stage transition, tip/blank rejection, the auditable history event; unreachable in production until U-057/U-058 |
 | FR-004, FR-005 | **Not delivered** | no forward-declaration mechanism exists — U-049 → U-057/U-058 |
 | FR-006, FR-007 | **Not delivered** | no reviewer pass path, no at-stage pass recording — U-049 → U-057/U-058 |
-| FR-009 | Delivered | the flow trace counts a passed stage as visited and lists the pass (StageJourney; the codec recognizes the event, TaskStore.java:684) |
+| FR-009 | Delivered | the flow trace counts a passed stage as visited and lists the pass (StageJourney; the codec recognizes the event, TaskStore.java:1245) |
 | FR-010 | **Not delivered** | no pump wiring to skip the dispatch — U-049 → U-058 |
 | FR-011–FR-014 | Rides the wiring | the readiness/uniformity semantics take effect when U-057/U-058 land |
 

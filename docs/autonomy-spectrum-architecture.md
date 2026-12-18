@@ -79,29 +79,48 @@ edge set rather than to convention.
 | **C4 `gates`** | governance | The engine review pass plus the human review — [AR] M4 extended with the release boundary: engine verdicts gate every ticket's `done` (unchanged, [AR] AD-003); the wave close always ends at commit + push; a HUMAN review that accepts is the only release trigger; without one the release stays pending. Owns the acceptance-recurrence verdict lane (the fresh test-requirements acceptance ticket's eventual review). | The engine review pass + the project quality gate; `eclipse/releng/release.ps1` (tag per D-002; the `-SNAPSHOT` bump on demand, `-BumpNext`) reachable only from the human-review context | [SYS §Major Parts 4; §F-3] |
 | **C5 `doctrine`** | knowledge (static) | The standing rules and procedures the actors load — data, not an active process: the two-dial vocabulary and the safe-end defaults, the T-041 standing release rule and the T-039 recurrence rule, the tick algorithm, and the division-map entry that carries the acceptance recurrence. Process change = editing the doctrine once; every run inherits it. | `AGENTS.md` "The autonomy spectrum (the operating model, owner requirement 2026-11-15)"; `ROADMAP.md` Vision/Product Goal + standing rules; [PO]; [DSG §4] | [SYS §Technology choices; §The two dials] |
 
-```text
-[C5 doctrine] (static knowledge: AGENTS.md spectrum rules · T-041/T-039
-   ▲    ▲       standing rules · PO two-dials procedure · DSG §4 tick)
-   │E4  │E5
-   │    └──────────────┐
-[C3 pump]          [C1 intake]
-   │  │                │
-   │  │ E2 read the    │ E1 writes the dial
-   │  │ goal root +    │ record onto the GOAL
-   │  │ tick verbs      │ root at intake
-   │  ▼                ▼
-   │ ┌────────────────────────────────────────────┐
-   │ │ [C2 store]  tickets · basis links ·   │
-   │ │   readiness · history · THE DIAL RECORD    │
-   │ │   (labeled text on the GOAL root)     │
-   │ └────────────────────────────────────────────┘
-   │                    ▲ E3 reads + done
-   │ E6 arm/disarm      │
-   ▼                [C4 gates]
-[stage schedules]       │
-(armed at kickoff,      └─ human review that accepts ──► [release]
- steward disarms at       (engine verdicts)        (no machine component
- the time-boxed horizon)                             holds this edge — T-041)
+```mermaid
+agentflow TB
+  flow doctrine["C5 doctrine"]
+    rules["static knowledge: AGENTS.md spectrum rules · T-041/T-039 standing rules · PO two-dials procedure · DSG §4 tick"]@{ instruction: "The standing rules and procedures the actors load - data, not an active process; process change = editing the doctrine once, every run inherits it." }
+  end
+
+  flow intake["C1 intake"]
+    register["E1 writes the dial record onto the GOAL root at intake"]@{ instruction: "Classify the owner's objective as a GOAL root, ask about the two dials when the owner leaves them unstated, then register and cite the ticket id. E5 loads the two-dials procedure (the dial vocabulary, the bounded round-trip, the safe-end defaults)." }
+  end
+
+  flow pump["C3 pump"]
+    tick["E2 read the goal root + tick verbs"]@{ instruction: "The stage tickers; the tick algorithm is IDENTICAL under both horizon modes (E4 loads the stage-pipeline skill + division map). E6 arm/disarm: the schedule lane below." }
+  end
+
+  flow store["C2 store"]
+    memory["tickets · basis links · readiness · history · THE DIAL RECORD (labeled text on the GOAL root)"]@{ instruction: "The single coordination blackboard — the same substrate as [AR] M1; the dial record is the position's ONLY home (text custody only)." }
+  end
+
+  flow gates["C4 gates"]
+    verdict["E3 reads + done"]@{ instruction: "Engine verdicts gate every ticket's done (engine-only); the wave close always ends at commit + push (engine verdicts). Owns the acceptance-recurrence verdict lane." }
+  end
+
+  flow review["human review that accepts"]
+    accept["the release trigger"]@{ instruction: "A HUMAN review that accepts is the only release trigger; without one the release stays pending — an absence, not a datum." }
+  end
+
+  flow release["release"]
+    cut["the wave ends at commit + push until a human accepts"]@{ instruction: "No machine component holds this edge — T-041: the release is human-only by structure." }
+  end
+
+  flow schedules["stage schedules"]
+    lane["E6 arm/disarm"]@{ instruction: "Armed at kickoff; the steward disarms at the time-boxed horizon (ticker-setup.ps1 on experimental.automations). Not a store edge — schedule config is the horizon's enforcement point." }
+  end
+
+  intake --> doctrine
+  pump --> doctrine
+  pump --> store
+  intake --> store
+  gates --> store
+  pump --> schedules
+  gates --> review
+  review --> release
 ```
 
 ### System part → component mapping

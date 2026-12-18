@@ -153,7 +153,7 @@ instances:
   `chat.preselectAgent(agentId)`; `ChatView.java`'s
   `preselectAgent(String agentId)` → `selectors.selectAgent(agentId)`;
   `ServerView.java` - `openChatParameter("agentId", agent.id()) // v2
-  wants the id, not the display name`; `ServerView.java:1227` gets the
+  wants the id, not the display name`; `ServerView.java:1314` gets the
   command via the constant.
 - **One seam (DR-3/AD-005)**: `SessionViewIds.CHAT_OPEN_COMMAND_ID =
   "com.opencode.ide.chat.openChat"` lives in the **core** bundle

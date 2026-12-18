@@ -44,15 +44,47 @@ wandering-V verbs, and RecurringWaves. The D-005 minimal core shrinks to:
 
 ## 1. The model
 
-```text
-basis links                 schedules (W1)           subagents (2.3.0)
-     │                            │                        │
-[stationary tickets] ──► per-stage tickers ──► spawn cap ──► goal-driven workers
-     │                    (= one pass each)                ("finish this ticket")
-     │                            │                        │
-     └── artifacts store (W12) ◄──┴── readiness/claims ────┘   ← upstream, NO consumer here
-                    │
-        engine verdict + gate + commit   ← never the agent's self-assessment
+```mermaid
+agentflow TB
+  sched[/"schedules (W1)"/]@{ trigger: "schedule", cron: "*/5 * * * *" }
+
+  flow tickets["stationary tickets"]
+    hold["the link graph: basis links"]@{ instruction: "A ticket is born in one stage and never moves (stage: ownership, not a cursor); the pipeline is the link graph (basis links)." }
+  end
+
+  flow tickers["per-stage tickers (= one pass each)"]
+    pass["claim + dispatch under the spawn cap"]@{ instruction: "One pass per tick over the stage's ready queue: scan, verdict, divide, kickoff, close." }
+  end
+
+  flow cap["spawn cap"]
+    admit["admission: the one knob"]@{ instruction: "Admission is one knob: the global subagent spawn cap (default 4, owner-adjustable); overlapping lanes serialize." }
+  end
+
+  flow workers["goal-driven workers"]
+    finish["finish this ticket"]@{ instruction: "One goal-driven subagent per claimed ticket (subagents, 2.3.0): finish this ticket." }
+  end
+
+  flow ready["readiness/claims"]
+    coord["the coordination state between passes"]@{ instruction: "Readiness marks what is runnable; claims are the only serialization point." }
+  end
+
+  flow store["artifacts store (W12)"]
+    index["stage products, indexed by the ticket artifact list"]@{ instruction: "Upstream, NO consumer here (W12 landed upstream; no production consumer)." }
+  end
+
+  flow verdict["engine verdict + gate + commit"]
+    gate["the only done authority"]@{ instruction: "Never the agent's self-assessment: the engine verdict + gate + commit make it done." }
+  end
+
+  sched --> tickers
+  tickets --> tickers
+  tickers --> cap
+  cap --> workers
+  workers --> ready
+  tickers --> ready
+  tickets --> store
+  ready --> store
+  store --> verdict
 ```
 
 ### Roles and reporting lines
@@ -188,20 +220,20 @@ The ticker has no decisions to make — the procedure is fixed, parameterized
 only by its stage. Escalation-before-launch is deliberate (resolution-first,
 U-050):
 
-```text
-TICK(stage):
-  1. SCAN     my stage's tickets via readiness (this is the whole observation step)
-  2. BLOCKED  → ESCALATE BACK: a blocked ticket goes back to its basis (the
-               upstream link) as a rework request; if the basis is itself
-               blocked, or the round-trip repeats, escalate to the PO
-               (NEEDS-HUMAN). Agents resolve what agents can resolve;
-               the rest surfaces to the Product Owner.
-  3. DONE     → PROCESS FORWARD: division — create + link the downstream
-               ticket(s) per the division map, carrying the artifact
-               references; the next stage's READY set grows.
-  4. READY    → KICKOFF: claim under the spawn cap, spawn one goal-driven
-               subagent per ticket ("finish this ticket").
-  5. CLOSE    the pass: record the digest in the tick output; next tick repeats.
+```mermaid
+agentflow TB
+  flow tick["TICK(stage) - the tick algorithm (always the same, every launch); parameterized only by its stage"]
+    scan["1. SCAN     my stage's tickets via readiness (this is the whole observation step)"]@{ instruction: "Scan the stage's ready queue via readiness; this is the whole observation step." }
+    blocked["2. BLOCKED  → ESCALATE BACK: a blocked ticket goes back to its basis (the upstream link) as a rework request; if the basis is itself blocked, or the round-trip repeats, escalate to the PO (NEEDS-HUMAN). Agents resolve what agents can resolve; the rest surfaces to the Product Owner."]@{ instruction: "Escalation-before-launch is deliberate (resolution-first, U-050): blocked goes back to the basis; NEEDS-HUMAN only when the round-trips are exhausted." }
+    done["3. DONE     → PROCESS FORWARD: division — create + link the downstream ticket(s) per the division map, carrying the artifact references; the next stage's READY set grows."]@{ instruction: "Division: create + link the downstream ticket(s) per the division map, carrying the artifact references." }
+    ready["4. READY    → KICKOFF: claim under the spawn cap, spawn one goal-driven subagent per ticket (#quot;finish this ticket#quot;)."]@{ instruction: "Claim under the spawn cap, then spawn one goal-driven subagent per ticket." }
+    close["5. CLOSE    the pass: record the digest in the tick output; next tick repeats."]@{ instruction: "Record the digest in the tick output; the next tick repeats." }
+
+    scan --> blocked
+    blocked --> done
+    done --> ready
+    ready --> close
+  end
 ```
 
 The same loop runs whether the ready queue is empty (steps 1–2 find nothing,

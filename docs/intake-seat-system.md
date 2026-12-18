@@ -21,11 +21,47 @@
 
 The seat sits between the owner and the machine. Four parts, three interfaces:
 
-```text
-owner chat ──> [product-owner seat] ──> task store ──> stage tickers ──> workers ──> engine verdicts
-                     │  ^                        │
-                     │  └── store evidence       └── Board (read-only mirror: chips + counts, no Auto ▶ switch)
-                     └──── machine-keeping surfaces (non-shell)
+```mermaid
+agentflow TB
+  flow owner["owner chat"]
+    say["the owner states requirements and bugs"]@{ instruction: "The owner states intent and goals; the seat registers them as tickets and cites the ids back." }
+  end
+
+  flow seat["product-owner seat"]
+    loop["classify → distill acceptance criteria → link (basis) → register and cite the ticket id → verify from store evidence"]@{ instruction: "The seat's loop; tools denied at role level: write, edit, patch, bash. The seat never moves a ticket to done that its session did not fulfill and never spawns fulfillment workers." }
+  end
+
+  flow store["task store"]
+    memory["tickets · claims · basis links · artifacts · history"]@{ instruction: "The store evidence (task_board · task_readiness · task_get · task_doctor + git history) that the seat's verify step and the spot-check reviewer read; every write goes through the task_* verbs." }
+  end
+
+  flow tickers["stage tickers"]
+    pass["claim + spawn per the stage → role → skill mapping"]@{ instruction: "The machine's dispatch half; the seat feeds it and never receives work from it." }
+  end
+
+  flow workers["workers"]
+    finish["finish the claimed ticket"]@{ instruction: "Goal-driven fulfillment of exactly the claimed ticket." }
+  end
+
+  flow verdicts["engine verdicts"]
+    done["the only done authority"]@{ instruction: "Verdicts are the engine's; the seat never accepts." }
+  end
+
+  flow board["Board (read-only mirror: chips + counts, no Auto ▶ switch)"]
+    mirror["read-only projection of the store"]@{ instruction: "The Board mirrors the store; there is no Board Auto ▶ dispatcher (chunk-5 scope, never built)." }
+  end
+
+  flow machkeep["machine-keeping surfaces (non-shell)"]
+    duty["the machine-keeping duties the bash-denied seat performs without a shell"]@{ instruction: "Machine-keeping dispatch: where a shell is unavoidable the seat directs a shell-capable steward session; the tasks-server reconnect keeps its non-shell route." }
+  end
+
+  owner --> seat
+  seat --> store
+  store --> tickers
+  tickers --> workers
+  workers --> verdicts
+  store --> board
+  seat --> machkeep
 ```
 
 - **The seat** — `.opencode/agent/product-owner.md`, `mode: primary`, tools

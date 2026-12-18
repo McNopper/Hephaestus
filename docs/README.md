@@ -36,10 +36,10 @@ Different questions have different doors:
 
 ## What is in here
 
-94 files: **71 Markdown documents** (66 at this level, 5 under
-`docs/requirements/`) plus 23 support files - 21 `opencode-v2-surface-*.txt`
+96 files: **71 Markdown documents** (66 at this level, 5 under
+`docs/requirements/`) plus 25 support files - 23 `opencode-v2-surface-*.txt`
 API snapshots kept beside the adoption matrix for diff history (newest:
-`docs/opencode-v2-surface-2.6.1.txt`), the one-line fleet-era marker
+`docs/opencode-v2-surface-2.6.4.txt`), the one-line fleet-era marker
 `docs/fleet-smoke-marker.txt`, and the V-model animation
 `docs/assets/v-model-agents.gif` used by the root `README.md`.
 
@@ -52,7 +52,7 @@ API snapshots kept beside the adoption matrix for diff history (newest:
 | Single-ticket records | 3 | one-stage V records that never grew a family (see [Single-ticket records](#single-ticket-records)) |
 | Requirements records | 5 | older requirements definitions, kept under `docs/requirements/` |
 | Dated records | 7 | evidence written on a specific date; read as history (see [Dated records](#dated-records)) |
-| The adoption matrix | 1 | `docs/opencode-v2-adoption.md` plus its 21 API snapshots |
+| The adoption matrix | 1 | `docs/opencode-v2-adoption.md` plus its 23 API snapshots |
 | The changelog | 1 | `docs/HISTORY.md` |
 | Retired fleet set | 4 | pointers left behind by the fleet's removal (see [Retired fleet documents](#retired-fleet-documents)) |
 
@@ -273,8 +273,8 @@ were true of the tree on that day, and later tickets may have overtaken them:
 `docs/opencode-v2-adoption.md` carries two lifetimes in one file: durable
 **policy** (the strict reuse policy - what the harness adopts from opencode's
 v2 surface and what it deliberately rebuilds) and **as-of records** (each
-stamped with its date). Beside it, the 21 `opencode-v2-surface-*.txt` snapshots
-(one per cross-checked opencode version, newest `docs/opencode-v2-surface-2.6.1.txt`)
+stamped with its date). Beside it, the 23 `opencode-v2-surface-*.txt` snapshots
+(one per cross-checked opencode version, newest `docs/opencode-v2-surface-2.6.4.txt`)
 are the diff history the matrix's as-of claims were verified against.
 
 ## Retired fleet documents
@@ -301,6 +301,38 @@ its original record date, while the dead procedure bodies were removed on
 
 ## Ground rules for this directory
 
+- **Diagrams: agent flows are Mermaid `agentflow`.** *(About this convention —
+  Kind: `convention`, a standing visualization convention (owner directive
+  2026-12-18, ticket T-307). Read by: any agent drawing a diagram into tracked
+  Markdown, and the maintainer reviewing one. Related:
+  `docs/phase4-trial-findings-register.md` PF-04 (the earlier mermaid + C4
+  convention for architecture views), `AGENTS.md` (the operating doctrine),
+  this index's family maps.)* A diagram that visualizes **agents or automation
+  moving work** — dispatch, review, the V pipeline, the ticker loop, intake,
+  an acceptance run — is drawn as a Mermaid **agentflow** diagram
+  (`agentflow TB`; `flow … end` groups the actors, tasks carry their
+  `instruction:`, decisions branch with labelled arrows, schedules are inputs
+  `@{ trigger: "schedule", cron: … }`, external tools are connectors linked by
+  dotted `-.-`). Every other diagram keeps its own type and is never re-drawn
+  as agentflow: `requirementDiagram`, C4 views (PF-04), state diagrams of
+  ticket states or record lifecycles, ER diagrams, and code/data-flow
+  sketches. **Per-diagram scope rule:** when a block is in doubt, rule per
+  diagram — if it shows agents/automation moving work it is an agent flow;
+  otherwise it stays its own diagram type (record the ruling when converting).
+  **Renderer caveat (stated honestly):** the syntax home is mermaid.js.org
+  (mermaid **v13**), and the `agentflow` keyword needs mermaid **v12.3+**
+  (v12.0–v12.2 accept only the `agentflow-beta` alias). Viewers that lag
+  v12.3 do not render these diagrams today: **GitHub's bundled mermaid** lags
+  the release line, so agentflow support there is not guaranteed; the parallel
+  **MarkdownViewer** project pins mermaid 11.x (its own package record:
+  `^11.12.0`, locked 11.17.2 — that pin lives outside this repo); and this
+  repo's own renderer, the Eclipse chat bundle
+  `eclipse/components/chat-web/web/mermaid.min.js`, reports **11.17.2** and
+  contains no `agentflow` code at all (measured 2026-12-18), so agentflow
+  blocks render in the chat only after that bundle is upgraded. The diagrams
+  are contract-test-safe regardless: markdownlint parses no mermaid (fences
+  are checked for style, never for syntax), so no gate breaks on agentflow
+  source.
 - **V records are never merged or renamed.** Ticket artifact references pin
   exact paths (a criterion asserts the artifact "exists at the recorded
   path"), and `ReleaseCadenceContractTest` reads a record's literal

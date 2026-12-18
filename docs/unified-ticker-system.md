@@ -38,27 +38,26 @@ under one cap, against one rolling sprint record. Every state that matters
 between ticks lives in the store; every state that lives on the service is
 recreatable by re-running one script (`ticker-setup.ps1`).
 
-```text
-        opencode service (runtime host — forgets everything on restart)
-┌──────────────────────────────────────────────────────────────────────┐
-│  experimental.automations (W1)          session/subagent execution   │
-│  ┌────────────────────────┐            ┌──────────────────────────┐  │
-│  │ automation "ticker-v"  │ every N min│ steward session "ticker-v"│  │
-│  │ {sessionID, trigger,   │──prompt──▶│ (child of a repo-rooted   │  │
-│  │  action, runCount,     │            │  parent; stage-pipeline   │  │
-│  │  lastOutcome}          │            │  skill = the procedure)   │  │
-│  └────────────────────────┘            └────────┬─────────────────┘  │
-│          dies with service                      │ spawns (depth 2)   │
-│                                                 ▼                    │
-│                                    worker ×N / reviewer ×1-per-ticket│
-│                                    (background subagents ≤ Cap)       │
-└─────────────────────────────────────────────────┼────────────────────┘
-                                                  │ task_* verbs only
-┌─────────────────────────────────────────────────▼────────────────────┐
-│  task store (.harness/tasks/hephaestus/ — the ONLY memory)           │
-│  tickets · claims · basis links · artifacts · history            │
-│  · ONE rolling sprint record "ticker-v" (U-108 reopen semantics)      │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+agentflow TB
+  sched[/"automation #quot;ticker-v#quot; (experimental.automations, W1): {sessionID, trigger, action, runCount, lastOutcome}; every N min; dies with service"/]@{ trigger: "schedule", cron: "*/5 * * * *" }
+
+  flow host["opencode service (runtime host — forgets everything on restart)"]
+    flow session["steward session #quot;ticker-v#quot;"]
+      steward["(child of a repo-rooted parent; stage-pipeline skill = the procedure)"]@{ instruction: "The tick executor: one pass over all ten stages in canonical order; the arm-time tick prompt lands here as a new turn every N minutes." }
+    end
+    flow subs["worker ×N / reviewer ×1-per-ticket (background subagents ≤ Cap)"]
+      spawn["spawns (depth 2)"]@{ instruction: "Background subagents under the global cap, spawned by the steward; the task_* verbs are their only store access." }
+    end
+    steward --> subs
+  end
+
+  flow store["task store (.harness/tasks/hephaestus/ — the ONLY memory)"]
+    memory["tickets · claims · basis links · artifacts · history"]@{ instruction: "ONE rolling sprint record #quot;ticker-v#quot; (U-108 reopen semantics). Every access via the task_* verbs only." }
+  end
+
+  sched --> session
+  subs --> store
 ```
 
 ## Major parts
@@ -128,9 +127,14 @@ the governing FRs, and the invariant it must preserve.
   session afterwards (reuse or replace — never duplicate). The prototype
   violated this at the 2026-11-15 read (it POSTed unconditionally - the
   re-arm guard landed 2026-11-16); the required behavior and
-  its mechanism (lookup-by-name reuse vs retire-and-recreate — Open Question
-  Q-001) were routed to the implementation leg in
-  [Route A](#route-a--implementation-leg-hardening-ticker-setupps1).
+  its mechanism (lookup-by-name in-place edit vs retire-and-recreate - Open
+  Question Q-001) were routed to the implementation leg in
+  [Route A](#route-a--implementation-leg-hardening-ticker-setupps1) and
+  DECIDED there 2026-12-18 (T-304): the in-place edit via 2.6.0's
+  `experimental.automation.update` (id/runCount/state preserved), with
+  retire-and-recreate only where a rebind is owed (no record / dead steward
+  binding / a failed edit falls back) - `sessionID` is immutable via
+  update, which is why rebind keeps retire-and-create.
 - **Lifetime**: the schedule is service-runtime state and dies with the
   service (FR-015's premise). The steward session's *record* persists in
   opencode storage across restarts, but it is inert without its schedule —
@@ -371,9 +375,13 @@ the prototype files.
   1. **Re-arm dedupe-or-retire guard** — delta #1, required by FR-003/AC-004
      and invariants INV-1/INV-2. On invocation, look up the existing
      `ticker-v` schedule by name (the W1 surface has list/get) and REUSE
-     (update interval/prompt) or retire-and-recreate — never POST
-     unconditionally. Decide Q-001 (mechanism) against the actual API
-     surface, and Q-002 (steward reuse vs fresh) with S-3's cap-drain
+     (update interval/prompt) or retire-and-recreate - never POST
+     unconditionally. Q-001 (mechanism) is DECIDED 2026-12-18 (T-304): edit
+     the existing record in place via 2.6.0's `experimental.automation.update`
+     (id/runCount/state preserved - the old "no update" premise was stale
+     since 2.6.0), retire-and-recreate only where a rebind is owed (no
+     record / dead steward binding / a failed edit falls back; `sessionID`
+     is immutable via update). Q-002 (steward reuse vs fresh) with S-3's cap-drain
      constraint: fresh-steward recreation must not let old children blow the
      cap.
   2. **`$Password` → `$Token` param fix** - delta #3: the auth condition
@@ -430,9 +438,14 @@ the prototype files.
 
 ## Open questions carried forward
 
-- **Q-001 (idempotency mechanism)** — reuse vs retire-and-recreate by name:
-  decided in the design/implementation leg against the actual schedule API
-  surface. Rides Route A.
+- **Q-001 (idempotency mechanism)** — DECIDED 2026-12-18 (T-304, the Route A
+  implementation leg): edit the existing record in place via 2.6.0's
+  `experimental.automation.update` (id/runCount/state preserved, live-probed
+  on 2.6.3); retire-and-recreate survives ONLY where a rebind is owed (no
+  record / dead steward binding / a failed edit falls back) - `sessionID` is
+  immutable via update (probe-proven), which is why rebind keeps
+  retire-and-create. The old "the automation API has no update" premise was
+  stale since 2.6.0. Was routed to Route A.
 - **Q-002 (steward-session accumulation)** — reuse (history persists, cap
   count survives) vs fresh (deterministic context, needs a drain rule):
   decided at design; constrained by S-3. Rides Route A.

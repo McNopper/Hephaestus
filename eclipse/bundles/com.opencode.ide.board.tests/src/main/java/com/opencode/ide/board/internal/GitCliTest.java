@@ -21,7 +21,7 @@ import org.junit.rules.TemporaryFolder;
 
 /**
  * Real-process tests for the {@link GitCli} seam (git is on PATH; skipped otherwise — mirrors the
- * git bundle's GitWorktreeManagerTest style): non-zero exit, missing binary and the destroyForcibly
+ * git bundle's real-process test style): non-zero exit, missing binary and the destroyForcibly
  * timeout.
  */
 public class GitCliTest {

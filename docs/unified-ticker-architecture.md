@@ -85,27 +85,58 @@ component set collapses from ten tickers to one steward.
 | **C7 `process`** | knowledge (static) | The procedure and discipline knowledge: the common `stage-pipeline` skill (the tick procedure + the fulfillment loop + boundaries) parameterized by the per-stage discipline skills (`software-*`, `test-software-*`). Loaded by actors; never an active process. | `.opencode/skills/stage-pipeline/` + the discipline skill family | [DSG §6] |
 | **C8 `arming`** | setup | The ONLY path that mutates runtime topology: `ticker-setup.ps1` creates/looks up the steward session (child of a repo-rooted parent) and the `ticker-v` schedule, with arm-time parameters (`-IntervalMinutes` default 5, `-Cap` default 4 — C-F; the interval default was 15 at the 2026-11-15 read and the owner set 5 on 2026-11-16) interpolated into the tick prompt; resume = re-running it alone (FR-015). REQUIRED behavior: exactly ONE schedule and ONE steward on re-arm (the guard — Route A); never touches store business state; no per-stage mode. | `.opencode/skills/stage-pipeline/ticker-setup.ps1` (prototype at the 2026-11-15 read: it POSTed unconditionally — delta #1, since landed 2026-11-16; hardening was Route A's content, not re-specified here) | [SYS I-1; S-3/S-4; §Route A] |
 
-```text
- [C7 process]   (static knowledge: stage-pipeline + discipline skills)
-    ▲ E8                 ▲ E9
-    │ loads procedure    │ loads common + stage skill
- [C4 steward] ──E4 spawn──▶ [C5 worker]
-    │     │                          │
-    │     └──E4 spawn (reviewer)──▶ [C6 reviewer]
-    │                                    │ E6 store reads
-    │ E3 read/write (task_* verbs,      │ E7 runs gates (repo tree, edit-denied)
-    │    the tick's fixed order)        │
-    ▼ E5 own-ticket writes ─────────────┼──▶ (C5 writes, C6 reads)
- ┌─────────────────────────────────────────────────────────────┐
- │ [C1 store] tickets · claims · basis links · artifacts  │
- │            · history · ONE record "ticker-v" (U-108 reopen) │
- └─────────────────────────────────────────────────────────────┘
-        ▲ E3/E5/E6 ride the store transport it hosts
- [C2 host: opencode service] ◀── E1 arm (exactly-one guard) ── [C8 arming]
- [C3 schedule "ticker-v"] ──── E2 fires the arm-time tick prompt ──▶ [C4 steward]
- (runtime record — dies with C2)                              ▲
-                                                    [PO] operator ── E10 arm/pause/resume,
-                                                    E11 NEEDS-HUMAN resolution
+```mermaid
+agentflow TB
+  sched[/"C3 schedule #quot;ticker-v#quot; (runtime record — dies with C2)"/]@{ trigger: "schedule", cron: "*/5 * * * *" }
+
+  flow knowledge["C7 process (static knowledge: stage-pipeline + discipline skills)"]
+    load["the procedure + discipline skills, loaded by actors"]@{ instruction: "E8: the steward loads the common stage-pipeline skill only (the procedure, no discipline work). E9: the worker loads the common skill + its stage's discipline skill." }
+  end
+
+  flow steward["C4 steward"]
+    tick["the tick executor: one pass over all ten stages in canonical order"]@{ instruction: "E3: the tick's store interface - read path (task_readiness, task_get, task_list, task_board) and the write path in the tick's fixed order (escalate, verdict application, division, kickoff, gated close). E4: subagent spawn - workers (one per claimed ticket) and reviewers (one per in-review ticket per stage visit), background, no reverse channel. E8: loads the common stage-pipeline skill only. Never works a ticket itself and never accepts one." }
+  end
+
+  flow worker["C5 worker"]
+    fulfill["one background subagent per claimed ticket"]@{ instruction: "E5: own-ticket footprint only - task_add_artifact, task_update to in-review, task_add_comment, task_set_blocked when stuck; done is unreachable. E9: loads the common skill + its stage's discipline skill." }
+  end
+
+  flow reviewer["C6 reviewer"]
+    judge["one read-only subagent per in-review ticket per stage visit"]@{ instruction: "E6: read-only store reads (the ticket, its artifacts, its history); the verdict travels back over E4's spawn mechanism and is applied by the steward. E7: runs the acceptance command / lint gates on the repo tree (read + execute; file edits denied). Delivers the engine verdict, never writes it." }
+  end
+
+  flow store["C1 store"]
+    memory["tickets · claims · basis links · artifacts · history · ONE record #quot;ticker-v#quot; (U-108 reopen)"]@{ instruction: "The single coordination blackboard, mutated only through the task_* verbs (C5 writes, C6 reads); E3/E5/E6 ride the store transport the host carries." }
+  end
+
+  flow host["C2 host: opencode service"]
+    transport["E3/E5/E6 ride the store transport it hosts"]@{ instruction: "The runtime host of sessions, subagents and the store transport; runtime state dies with the service and re-arming recreates it under the exactly-one guard." }
+  end
+
+  flow arming["C8 arming"]
+    arm["the only path that mutates runtime topology"]@{ instruction: "E1 arm (exactly-one guard): ticker-setup.ps1 creates/looks up the steward session and the ticker-v schedule with arm-time parameters; exactly ONE schedule and ONE steward on re-arm, never duplicate." }
+  end
+
+  flow tree["repo tree"]
+    gates["the acceptance command / lint gates"]@{ instruction: "E7's target: the reviewer runs the gates here (read + execute); file edits denied." }
+  end
+
+  flow po["PO operator"]
+    operate["arm/pause/resume; NEEDS-HUMAN resolution"]@{ instruction: "E10 arm/pause/resume: the operator's one-command control of the schedule lane. E11 NEEDS-HUMAN resolution: clear the blocker; the ticket returns to the pump." }
+  end
+
+  po --> arming
+  po --> store
+  arming --> host
+  sched --> steward
+  steward --> store
+  steward --> worker
+  steward --> reviewer
+  worker --> store
+  reviewer --> store
+  reviewer --> tree
+  steward --> knowledge
+  worker --> knowledge
 ```
 
 ### System part → component mapping
@@ -156,7 +187,7 @@ here.**
 
 | Edge | Direction | Interface (verbs / mechanism) | Basis |
 |---|---|---|---|
-| E1 | C8 → C2 | Arming: create the steward session (`POST /api/session`, child of a repo-rooted parent, C-C) + create/look-up the `ticker-v` schedule by name with the arm-time prompt (interval, Cap interpolated). REQUIRED: exactly-one on re-arm — reuse or retire-and-recreate, never duplicate (the guard is Route A's content; Q-001/Q-002 ride it). | [SYS I-1; S-3; FR-003; C-F] |
+| E1 | C8 → C2 | Arming: create the steward session (`POST /api/session`, child of a repo-rooted parent, C-C) + create/look-up the `ticker-v` schedule by name with the arm-time prompt (interval, Cap interpolated). REQUIRED: exactly-one on re-arm — in-place edit of the existing record (retire-and-recreate only where a rebind is owed), never duplicate (the guard is Route A's content; Q-001's mechanism was DECIDED there 2026-12-18 by T-304 - `experimental.automation.update` in-place edit, id/runCount/state preserved - and Q-002 rides it too). | [SYS I-1; S-3; FR-003; C-F] |
 | E2 | C3 → C4 | Firing: when the interval elapses, C2 delivers the arm-time tick prompt into the steward session as a new turn. No state carried between ticks in the prompt or the schedule — each firing is a complete, independent pass. | [SYS I-1; FR-002; FR-005] |
 | E3 | C4 → C1 | The tick's store interface. Read path: `task_readiness` per stage (an empty V costs exactly one query per stage, FR-014) plus `task_get` / `task_list` / `task_board` for verdicts and division. Write path, in the tick's fixed order (FR-006): escalate (`task_set_blocked` on the *basis* ticket) → verdict application (`task_update` → `done` on the reviewer's PASS only; FAIL → `task_set_blocked`; UNCLEAR → one retry round-trip to the fulfiller, riding E4) → division (`task_create` with `stage`/`basis`, artifact references carried, paired `test-*` for definition stages) → kickoff (`task_plan_sprint` THEN `task_claim` — INV-4's ordering) → gated close (`task_close_sprint` only when nothing is claimed or in flight — I-5). Plus reconciliation writes: `task_release` of orphaned claims (S-2). One attempt per ticket per tick. | [SYS I-3; FR-006/007; DSG §2/§3] |
 | E4 | C4 → C2 | Subagent spawn: workers (one per claimed ticket, the fulfillment brief) and reviewers (one per `in-review` ticket per stage visit, skipping tickets owned by the steward's own running children); background, reports on idle — no reverse channel. Admission: count-before-spawn ≤ Cap counting BOTH workers and reviewers; defer-at-cap plans the ticket into the rolling record but does NOT claim it (I-4); overlapping lanes serialize. Also carries the store-loss reconnect. | [SYS I-2; I-4; FR-008/009/010/011] |
@@ -253,9 +284,13 @@ the components and edges that carry it:
   schedule record: `runCount >= 1`, `lastOutcome = fired` — never assembled
   from several. Exactly-one identity (FR-001/FR-003): the name `ticker-v` is
   the single identity key; E1's REQUIRED guard keeps one schedule and one
-  steward after any re-arm — the mechanism (lookup-by-name reuse vs
+  steward after any re-arm - the mechanism (lookup-by-name in-place edit vs
   retire-and-recreate; steward reuse vs fresh) is Route A's content with
-  Q-001/Q-002, constrained by S-3. Lifetime: C3 dies with C2; an orphaned
+  Q-001/Q-002, constrained by S-3; Q-001's half was DECIDED in Route A
+  2026-12-18 (T-304): the `experimental.automation.update` in-place edit
+  (id/runCount/state preserved), retire-and-recreate only where a rebind is
+  owed (no record / dead steward binding / a failed edit falls back).
+  Lifetime: C3 dies with C2; an orphaned
   steward (schedule deleted/paused, session alive) is dormant, not running.
 - **I-2 Steward x workers/reviewers** — carried by **E4 + C5/C6 lifetime
   rules**. The session tree is three levels deep (C-B): repo-rooted parent →
@@ -453,7 +488,7 @@ architecture adds only constraints, never answers:
 
 | Question | Owning leg (unchanged) | Constraint this architecture fixes |
 |---|---|---|
-| Q-001 idempotency mechanism (reuse vs retire-and-recreate by name) | Route A — decided at design/implementation against the actual schedule API | E1's observable contract: exactly ONE schedule and ONE steward after any re-arm (INV-1/INV-2), whatever the mechanism |
+| Q-001 idempotency mechanism (in-place edit vs retire-and-recreate) | Route A — DECIDED 2026-12-18 (T-304): in-place `experimental.automation.update` edit (id/runCount/state preserved; the "the automation API has no update" premise was stale since 2.6.0), retire-and-recreate only where a rebind is owed (no record / dead steward binding / a failed edit falls back) - `sessionID` is immutable via update, which is why rebind keeps retire-and-create | E1's observable contract: exactly ONE schedule and ONE steward after any re-arm (INV-1/INV-2), whatever the mechanism |
 | Q-002 steward-session accumulation (reuse vs fresh) | Route A — decided at design, constrained by S-3 | INV-3 must survive steward replacement: reuse keeps the cap count; fresh requires a drain rule so old children cannot blow the cap |
 | Q-003 one-tick context fit at deep-V scale | design decision; flagged for the paired test (T-035 AC-2) | the contract never depends on one pass fitting the window — C1 carries all state; the fallback shape (a store-carried stage cursor + per-stage sub-passes) is a design-stage decision, not structure here |
 | Q-004 cadence/cap defaults (`-IntervalMinutes 5` at HEAD; 15 at the 2026-11-15 read — owner set 5 on 2026-11-16, `-Cap 4`) | owner call at arm time (C-F) | parameters of E1/E2 only - changing them is a re-arm, never a new edge |

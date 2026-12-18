@@ -17,9 +17,27 @@ the repo `../ROADMAP.md`).
   board row and the gate scope were re-verified against the manifests (a grep
   for `TaskFleet`, `FleetRunner`, `TakeoverRouter`, `DispatchScheduler`,
   `FleetView` and `fleet` finds nothing stale in either file; the surviving
-  `FleetGit` / `StoreGitStatus` names are real classes in
-  `com.opencode.ide.git`). Verification pass: T-088 (findings F-12..F-16,
-  F-21..F-24).
+  `StoreGitStatus` name is a real class in `com.opencode.ide.git`). Verification
+  pass: T-088 (findings F-12..F-16, F-21..F-24).
+- **Retired: the worktree isolation layer (T-306, 2026-12-18):** `FleetGit`,
+  `WorktreeManager`, `internal.GitWorktreeManager` and `FleetOwnership` (+
+  their tests and the `.git/opencode-fleet/` root) were the fleet's per-task
+  worktree machinery; the T-306 reference audit re-proved they had zero
+  production callers outside their own bundle, and they are **replaced** by
+  opencode's native surface — the `worktree_create`/`worktree_list`/
+  `worktree_remove` tools + session directories, and
+  `experimental.location.scratch` (W27, `../docs/opencode-v2-adoption.md`) —
+  whenever isolation is needed again. What stays in `com.opencode.ide.git` is
+  the store-sync discipline (`RepoGate`, `GitStore`,
+  `StoreGitStatus`/`StoreSync`). **The safety property dies with its consumer,
+  recorded honestly:** the guarded create's refusal to auto-reclaim residue
+  carrying commits main lacks ("... carries commits main lacks - refusing to
+  auto-reclaim real work", `GitWorktreeManager.reclaimStaleResidue`) is gone
+  with the layer — the standard tool for stale worktrees is `git worktree
+  prune`, which carries no commit-preserving guard. Machine-local tooling
+  state re-homed to `.git/opencode-build/` (staged jars, the gate's
+  `repository.lock`, the deploy log); an on-disk `.git/opencode-fleet/` from an
+  older checkout is inert residue.
 
 ## The four separation axes
 
@@ -61,7 +79,7 @@ the `ToolProvider` SPI.
 | `com.opencode.ide.client` (+ tests) | gson + the JobManager runtime (`org.eclipse.core.jobs`, `org.eclipse.equinox.common`) | opencode REST/SSE client, DTOs, `ChatRequests`/`McpRequests`, `OpencodeEventStream`, server launcher; hardened error semantics; `RuntimeTuning` (live poll/stall/budget/worker knobs) + `WorkerPools` (one bounded shared worker pool over the JobManager — no thread per call) |
 | `com.opencode.ide.tools` (+ tests) | gson | `ToolProvider` SPI + `McpDispatcher` (JSON-RPC) — language-agnostic; the C++ pack lives beside it (tier 3) |
 | `com.opencode.ide.tasks` (+ tests) | tools, gson | the Markdown task store (`.harness/tasks/`) - stationary tickets, the `basis` link graph, done-time artifact guard, basis-chain readiness (`StageReadiness`), `recordInvalidations` (upstream-changed history markers), the reduced `task_*` tool pack (22 tools; wandering verbs retired U-110, todos/backlog consolidated + `task_links` added in T-032, opt-in `auto_archive` U-060, `task_route_review_doubt` added in T-220, `task_migrate_refs` added in T-271), `TasksStdioMain` (stdio transport) |
-| `com.opencode.ide.git` (+ tests) | client | `WorktreeManager` + `FleetGit` conventions (branch/worktree naming, `STORE_PATH`) over the git CLI; `RepoGate` (repo-root-keyed single-writer gate serializing ALL main-tree mutations — create/commit/merge/sync — across every engine in the process); `StoreGitStatus`/`StoreSync` (distributed-fleet store status + commit→pull-rebase→push discipline, **path-scoped to the store subtree, transient `.lock` excluded**) |
+| `com.opencode.ide.git` (+ tests) | client | `RepoGate` (repo-root-keyed single-writer gate serializing the store's main-tree mutations — commit→pull-rebase→push — across every engine in the process; lock at `<git-common-dir>/opencode-build/repository.lock`); `GitStore`; `StoreGitStatus`/`StoreSync` (distributed-fleet store status + commit→pull-rebase→push discipline, **path-scoped to the store subtree, transient `.lock` excluded**). The fleet-era worktree layer (`WorktreeManager`/`FleetGit`, worktrees under `.git/opencode-fleet/`) was retired in T-306 — see the About note |
 | `mojo/opencode-tasks` (plain maven-plugin, not OSGi) | tasks (plain jar), gson, maven-api | `opencode-tasks:sync` / `:plan` over the same store — Maven plans, CMake builds |
 
 ### Tier 2 — the Eclipse harness (OSGi bundles, thin adapters + UI)

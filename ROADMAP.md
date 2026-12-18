@@ -49,8 +49,10 @@ retry/resume, model selection, scheduling, background-job accounting, the
 permission-reply protocol — is adopted from upstream as it lands, never
 rebuilt (evidence and per-vendor verdicts:
 `docs/fleet-redundancy-review-2026-11.md`). The fleet engine was removed
-outright in U-110; what is left of the worktree layer is the git-CLI `WorktreeManager`
-(only tests call it) and the client's `listWorktrees`/`createWorktree`/`refreshWorktrees` verbs (the service's `/worktree` API).
+outright in U-110, and the worktree layer with it (retired in T-306,
+2026-12-18 — replaced by upstream worktrees + `location.scratch`); what
+remains are the client's `listWorktrees`/`createWorktree`/`refreshWorktrees`
+verbs (the service's `/worktree` API).
 
 ## Release definition
 

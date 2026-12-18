@@ -278,6 +278,13 @@ above, and AC-3's process facts are verified from the store.
   a lone `▲`; the normative edges are unambiguous in the table (E10 PO→C8,
   E11 PO→C1). ASCII layout imprecision only — no rule contradicts the edge
   table.
+  [T-307 update, 2026-12-18: the component diagram has been converted to
+  Mermaid agentflow (ruling quoted: "unified-ticker-architecture.md component
+  diagram — AGENT FLOW (dispatch: steward spawn of workers/reviewers; the
+  ticker loop; review) — CONVERTED"). The converted diagram draws the PO
+  edges to their normative targets (PO → C8 arming = E10, PO → C1 store =
+  E11), so the ASCII layout imprecision this note recorded is resolved; the
+  note stands as its pre-conversion history.]
 - The store retains the retired topology's closed per-stage sprint record
   (`ticker-requirements`, `status: closed`) alongside the historical
   S-records. INV-7 bans per-stage *schedules* (arming paths), not historical

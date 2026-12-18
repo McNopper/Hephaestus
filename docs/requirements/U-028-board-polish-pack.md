@@ -61,7 +61,7 @@ whose geometry `VStageLayout` renders as two arms with the vertex turn at the bo
 
 ### Feature A — WIP indicators (count only)
 
-- **FR-001 (ubiquitous):** THE board SHALL display, in the V-model stages layout, a per-stage-column WIP count: for every rendered stage column, the count of that column's tickets whose status is `in-progress`, shown alongside the existing total/blocked header counts **whenever it is nonzero — a zero count renders nothing** (the label is omitted rather than showing 0). *(Amended: the original text required the count "including when it is 0"; the shipped behavior hides the label at 0 — BoardView.java:2031 — and that choice passed review.)*
+- **FR-001 (ubiquitous):** THE board SHALL display, in the V-model stages layout, a per-stage-column WIP count: for every rendered stage column, the count of that column's tickets whose status is `in-progress`, shown alongside the existing total/blocked header counts **whenever it is nonzero — a zero count renders nothing** (the label is omitted rather than showing 0). *(Amended: the original text required the count "including when it is 0"; the shipped behavior hides the label at 0 — BoardView.java:1518 — and that choice passed review.)*
 - **FR-002 (ubiquitous):** THE board SHALL display one board-wide WIP count — the number of `in-progress` tickets across the displayed project — on a surface visible in **every** Group-by layout (the header's fleet row, beside the existing `n ready · m stale` readiness badge, is the natural home; design confirms), including when it is 0.
 - **FR-003 (event-driven):** WHEN the board refreshes (watcher event, manual Refresh, layout switch), THEN every WIP count SHALL be recomputed from that refresh's snapshot with the same row-set semantics as the existing column counts — a WIP count never disagrees with the cards the board currently shows.
 - **FR-004 (unwanted):** IF the WIP count takes any value (including values above the fleet's concurrency setting or any other number), THEN the board SHALL NOT warn, recolor, gate, block or otherwise change behavior because of it — no WIP-limit concept exists in this feature (no maximum, no threshold, no setting, no tool).
@@ -90,7 +90,7 @@ whose geometry `VStageLayout` renders as two arms with the vertex turn at the bo
 
 ## Acceptance Criteria
 
-- **AC-001 (FR-001 — per-column WIP):** Given the V-model stages layout and a project with two `in-progress` tickets in `architecture`, one in `test-design` and none in any other stage, when the board renders, then the `architecture` column header shows in-progress count 2, `test-design` shows 1, and every other stage column **omits the WIP figure entirely** (a zero count is not rendered — BoardView.java:2031) — each alongside its existing total/blocked counts.
+- **AC-001 (FR-001 — per-column WIP):** Given the V-model stages layout and a project with two `in-progress` tickets in `architecture`, one in `test-design` and none in any other stage, when the board renders, then the `architecture` column header shows in-progress count 2, `test-design` shows 1, and every other stage column **omits the WIP figure entirely** (a zero count is not rendered — BoardView.java:1518) — each alongside its existing total/blocked counts.
 - **AC-002 (FR-002 — board-wide WIP):** Given any Group-by layout and a project with exactly four tickets in status `in-progress`, when the board renders, then the board-wide WIP surface shows 4.
 - **AC-003 (FR-003 — live refresh):** Given the board showing WIP 2, when a peer agent claims another ticket (a watcher event moves one ticket from `sprint-backlog` to `in-progress`), then after the automatic refresh every WIP surface shows 3 with no manual Refresh.
 - **AC-004 (FR-004 — no limits concept):** Given any number of in-progress tickets (e.g. more than the fleet's concurrency setting), when the board renders, then the WIP counts display plainly — no threshold styling, warning, dialog, or gating of launches and drag-drops — and no WIP-limit setting or tool exists.
@@ -110,9 +110,9 @@ same era; HISTORY.md H9 records the wave). The board half is pinned by
 
 | FR | Status | Note |
 |---|---|---|
-| FR-001 | Delivered, **as amended** | per-column `· N WIP` label beside total/blocked (BoardView.java:2030-2031); a zero count omits the label — see the amended FR-001 above |
-| FR-002 | Delivered | the fleet-row badge appends `· N WIP` unconditionally, zero included (BoardView.java:1948; BoardSnapshot.wipCount, BoardSnapshot.java:93) |
-| FR-003 | Delivered | recomputed from each refresh's snapshot in `applyPipelineSnapshot` (BoardView.java:2018-2038) |
+| FR-001 | Delivered, **as amended** | per-column `· N WIP` label beside total/blocked (BoardView.java:1516-1518); a zero count omits the label — see the amended FR-001 above |
+| FR-002 | Delivered | the board-wide badge appends `· N WIP` unconditionally, zero included (BoardSnapshot.wipCount, BoardSnapshot.java:104; the old fleet-row badge was removed with the fleet in U-110) |
+| FR-003 | Delivered | recomputed from each refresh's snapshot in `applyPipelineSnapshot` (BoardView.java:1505) |
 | FR-004 | Delivered | a plain count — no warn/recolor/gate anywhere (the FR's unwanted-behavior list matches the code) |
 | FR-005 | Delivered | the badge counts from the sprint snapshot (BoardSnapshot.wipCount), independent of layout and status-filter hiding |
 | FR-006–FR-010 | Delivered | the nine directional chevron connectors derived from `VStageLayout`/`VStages` (BoardPolishPackTest) |

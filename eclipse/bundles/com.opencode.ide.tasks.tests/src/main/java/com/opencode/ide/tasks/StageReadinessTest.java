@@ -150,7 +150,9 @@ public class StageReadinessTest {
   public void blockedOutranksASatisfiedBasis() {
     Task design = ticket("D-1", "design", "blocked");
     design.basis = "SYS-1";
-    design.enterBlocked("needs a human");
+    // T-309: enterBlocked is package-private store machinery now (the write boundary) - the
+    // pure fixture stamps its own blocker text directly, like the fields above
+    design.blocker = "needs a human";
     Task sys = ticket("SYS-1", "system", "done");
     assertEquals(StageReadiness.Kind.BLOCKED, verdictOf(design, List.of(design, sys)).kind());
   }

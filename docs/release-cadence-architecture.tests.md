@@ -116,6 +116,22 @@ cross-cutting concerns (identity conventions, write discipline, the digest)
 are anchored in existing components with no new owners; the diagram names
 all nine edges consistently with the edge table. No orphan component, no
 unspecified edge.
+[T-312 update, 2026-12-18: the diagram has since been converted to Mermaid
+agentflow under the visualization convention (docs/README.md ground rules).
+Ruling quoted: "release-cadence-architecture.md:124's component diagram is
+genuinely agent-machinery (C2 evaluator / C3 assistant / C6 verdict / C4
+cut) and thus a candidate for the agentflow convention - CONVERTED". The
+property above holds in the converted form with one carrier change: the
+E1–E9 naming moved from arrow text into the tasks' `instruction:` metadata
+(arrow labels are grammar-forbidden in agentflow except decision branches) —
+all nine edges are still drawn and named (parse-measured 2026-12-18: 9
+edges, E1–E9 all named, no orphan, no unspecified edge; the tests.md-quoted
+phrase "the owner's explicit go" survives verbatim in a label). The
+pre-conversion ASCII's E4 arrow sat beside `repo tree` (layout imprecision);
+the conversion draws E4 to its normative target C4 per the edge table ("E4 |
+owner → C4") and the diagram's own annotation ("E4 may run the cut"). The
+ASCII measurements above stand as the pre-conversion history they recorded;
+before/after quotes are in `.harness/trash/evidence/T-312-evidence.md`.]
 
 ### LT-003 — components derivable 1:1 from the system doc — **PASS**
 

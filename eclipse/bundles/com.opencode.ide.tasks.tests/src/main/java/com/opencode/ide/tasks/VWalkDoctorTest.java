@@ -19,7 +19,7 @@ import org.junit.Test;
  */
 public class VWalkDoctorTest extends StoreTestHarness {
 
-  private Task create(String title, String stage, String basis) {
+  private Task roleTicket(String title, String stage, String basis) {
     // T-224: the doctor now reports role != VStages.roleOf(stage), so the fixture builds
     // tickets the way the pipeline means them - the stage's owning role (the helper used to
     // hardcode "developer" for every stage).
@@ -57,7 +57,7 @@ public class VWalkDoctorTest extends StoreTestHarness {
 
   @Test
   public void doneLeftLegMustDivideForwardAndBeJoinedOnTheRightLeg() {
-    Task req = create("requirement", "requirements", null);
+    Task req = roleTicket("requirement", "requirements", null);
     shipDone(req);
     List<String> drift = store.inconsistencies("p");
     assertTrue(
@@ -67,8 +67,8 @@ public class VWalkDoctorTest extends StoreTestHarness {
         "I3 flags the missing right-leg join: " + drift,
         mentions(drift, req.id, "not joined on the right leg"));
 
-    create("system child", "system", req.id); // I1 satisfied
-    create("acceptance join", "test-requirements", req.id); // I3 satisfied
+    roleTicket("system child", "system", req.id); // I1 satisfied
+    roleTicket("acceptance join", "test-requirements", req.id); // I3 satisfied
     assertTrue(
         "a divided + joined left-leg ticket is quiet: " + store.inconsistencies("p"),
         quietFor(store.inconsistencies("p"), req.id));
@@ -76,7 +76,7 @@ public class VWalkDoctorTest extends StoreTestHarness {
 
   @Test
   public void legacyShippedWorkIsExemptThroughTheSatisfiedComment() {
-    Task req = create("legacy requirement", "requirements", null);
+    Task req = roleTicket("legacy requirement", "requirements", null);
     shipDone(req);
     store.addComment("p", req.id, "division SATISFIED (legacy: shipped pre-model)", "po");
     List<String> drift = store.inconsistencies("p");
@@ -87,7 +87,7 @@ public class VWalkDoctorTest extends StoreTestHarness {
   public void satisfiedExemptionIsCaseInsensitive() {
     // ticker-v's own heal wrote "Division SATISFIED ..." (sentence case); the exemption
     // must match the documented phrase regardless of case, or shipped work re-flags.
-    Task req = create("case requirement", "requirements", null);
+    Task req = roleTicket("case requirement", "requirements", null);
     shipDone(req);
     store.addComment(
         "p", req.id, "Division SATISFIED (ticker-v pass 2026-11-17, basis-null rule)", "ticker-v");
@@ -97,13 +97,13 @@ public class VWalkDoctorTest extends StoreTestHarness {
 
   @Test
   public void rightLegJoinsBackToLeftLegTicketsOnly() throws Exception {
-    Task req = create("root", "requirements", null);
-    Task rightOk = create("right ok", "test-system", req.id);
-    Task rightBad = create("right bad", "test-system", null);
+    Task req = roleTicket("root", "requirements", null);
+    Task rightOk = roleTicket("right ok", "test-system", req.id);
+    Task rightBad = roleTicket("right bad", "test-system", null);
     // T-266: the mint refuses this pairing now - the shipped-legacy state is built the way
     // old stores carry it: a hand-edited ticket file (exactly what the doctor exists to
     // catch); the doctor's detection assertions below stay untouched
-    Task rightWorse = create("right worse", "test-design", null);
+    Task rightWorse = roleTicket("right worse", "test-design", null);
     Path worseFile = store.root().resolve("p").resolve(rightWorse.id + ".md");
     Files.writeString(
         worseFile, Files.readString(worseFile).replace("basis: null", "basis: " + rightBad.id));
@@ -122,10 +122,10 @@ public class VWalkDoctorTest extends StoreTestHarness {
 
   @Test
   public void linksResolveIntoTheArchivePool() {
-    Task parent = create("archivable", "requirements", null);
+    Task parent = roleTicket("archivable", "requirements", null);
     shipDone(parent);
     store.archive("p", parent.id, "wave close");
-    Task child = create("reattached child", "system", parent.id);
+    Task child = roleTicket("reattached child", "system", parent.id);
     assertTrue("the archive join was accepted at create", parent.id.equals(child.basis));
     List<String> drift = store.inconsistencies("p");
     assertTrue(

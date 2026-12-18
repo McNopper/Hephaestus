@@ -78,14 +78,18 @@ icon generator.
 - `~/.local/state/opencode/` — service registration (`service.json`: port +
   generated password), logs; `~/.local/share/opencode/` — provider
   credentials; `~/.config/opencode/` — legacy password fallback only.
-- `.git/opencode-fleet/` — the worktree root of the agentic-git isolation
-  layer (`WorktreeManager`/`FleetGit` in `com.opencode.ide.git`: one worktree
-  per dispatched ticket, hidden from `git status`), plus the staged
-  launcher-jar copies (`lib/`, refreshed per server start). The directory name
-  predates the fleet's retirement (U-110) and stays: there is no daemon and
-  no pidfile, and stale residue is reclaimed automatically (`git worktree
-  prune` plus the worktree manager's reclaim, which refuses to auto-reclaim
-  residue that still carries commits main lacks).
+- `.git/opencode-build/` — machine-local opencode tooling state under the git
+  dir: the staged launcher-jar copies (`lib/`, refreshed per server start),
+  the store gate's `repository.lock`, and the deploy audit log
+  (`last-deploy.log`). The worktree isolation layer that once owned the
+  `.git/opencode-fleet/` root (`WorktreeManager`/`FleetGit`, one worktree per
+  dispatched ticket) was **retired in T-306 (2026-12-18)** — opencode's native
+  worktrees + session directories are the replacement surface. An on-disk
+  `.git/opencode-fleet/` from an older checkout is inert residue: clean it up
+  with `git worktree prune` plus manual removal — the retired layer's
+  automatic reclaim (which refused to auto-reclaim residue still carrying
+  commits main lacks) died with its consumer, so plain `git worktree prune` is
+  all there is.
 - Build output (`eclipse/**/target/`, `cpp/build-*`) — gitignored.
 
 **Public repo — hard rule:** no credentials, service passwords, tokens, or

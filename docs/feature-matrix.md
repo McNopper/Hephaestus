@@ -91,7 +91,7 @@
 
 ## 6. Fleet engine
 
-**Currency (T-250, 2026-11-26):** the engine this whole section describes - the fleet, its `fleet_*` tools (`fleet_job_activity`, the permissions pair), the daemon and the Fleet view - was **removed with the fleet in the U-110 arc (2026-11-14)**, so ✅ here means *shipped and verified at the time*, never a surface today. Two things genuinely survive the removal: the worktree-isolation layer (`.git/opencode-fleet/`, now the ticket-isolation layer - see `docs/new-machine-setup.md`, *Machine-local state*) and the rules re-homed by the rows that carry their own note (resolution-first → the `ticker-v` pass; `inputs changed:` → `task_readiness`).
+**Currency (T-250, 2026-11-26):** the engine this whole section describes - the fleet, its `fleet_*` tools (`fleet_job_activity`, the permissions pair), the daemon and the Fleet view - was **removed with the fleet in the U-110 arc (2026-11-14)**, so ✅ here means *shipped and verified at the time*, never a surface today. Two things genuinely survived that removal - and the first has since been retired too: the worktree-isolation layer (`.git/opencode-fleet/`, once the ticket-isolation layer) was **retired in T-306 on 2026-12-18** (replaced by opencode's native worktrees + `location.scratch`, see `docs/opencode-v2-adoption.md` W27 and `eclipse/ARCHITECTURE.md`'s retirement note), while the rules re-homed by the rows that carry their own note (resolution-first → the `ticker-v` pass; `inputs changed:` → `task_readiness`) are live.
 
 | Feature | Status | Evidence / ticket |
 |---|---|---|

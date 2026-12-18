@@ -49,11 +49,6 @@ public class BirthStateTest extends StoreTestHarness {
         "design");
   }
 
-  private static boolean historyHas(Task t, String action) {
-    return t.history != null
-        && t.history.stream().anyMatch(h -> h != null && action.equals(h.action()));
-  }
-
   /**
    * AC1's repro, flipped to AC2's enforced birth: the T-080 instance restaged - basis reaches
    * {@code in-review} (engine verdict pending, still OPEN: a review can fail) with its artifact,

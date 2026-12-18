@@ -729,7 +729,9 @@ public final class TaskToolProvider implements ToolProvider {
             "task_doctor",
             "Store self-check (lint): reports ticket files the store cannot parse (invisible to every "
                 + "other task_* read), inconsistent flag combinations per ticket (done but blocked, "
-                + "an unknown status outside the seven-state model) and file/path artifact refs that do not resolve "
+                + "an unknown status outside the seven-state model), forged chain markers (a stored "
+                + "blocker claiming the reserved '[chain: ' prefix that is not the engine's minted "
+                + "'[chain: <id>] ' marker with a live-or-archived origin) and file/path artifact refs that do not resolve "
                 + "under their base - the repo root for repo-relative refs, the registered root for "
                 + "../<root>/... refs (glob/brace/prose-like refs are skipped, and so is the plain-ref "
                 + "check when the store root is not <repo>/.harness/tasks); ok=true when the store "

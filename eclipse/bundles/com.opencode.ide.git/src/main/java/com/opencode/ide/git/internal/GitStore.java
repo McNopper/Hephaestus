@@ -16,9 +16,10 @@ import java.util.regex.Pattern;
 
 /**
  * The task store's git plumbing behind {@link StoreGitStatus} and {@link StoreSync}. All
- * invocations go through {@code git -C <dir> ...} with UTF-8 output capture and a timeout. Unlike
- * {@link GitWorktreeManager} this layer never throws: failures become {@link StoreGitStatus#NONE} /
- * {@link Outcome#FAILED} plus a stderr tail in the log.
+ * invocations go through {@code git -C <dir> ...} with UTF-8 output capture and a timeout. This
+ * layer never throws (unlike the worktree manager it once shared the run pipeline with — that layer
+ * was retired with the worktree isolation layer, T-306): failures become {@link
+ * StoreGitStatus#NONE} / {@link Outcome#FAILED} plus a stderr tail in the log.
  */
 public final class GitStore {
 

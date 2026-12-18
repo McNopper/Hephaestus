@@ -201,8 +201,17 @@ public final class Task {
   /**
    * U-067: the ONE door into the blocked state - remembers where clearing returns (the status at
    * entry) and records the reason. Re-entering an already-blocked ticket only updates the reason.
+   *
+   * <p>T-309 write boundary: the reason is CALLER TEXT and this method used to take it as public
+   * API - the live-pool seam that could smuggle a forged {@code [chain: } marker into a later
+   * persist (the file-decode seam's twin). It is now package-private: inside the store every caller
+   * feeds guarded text ({@code TaskStore.requireOrdinaryBlockerText} refuses the reserved prefix at
+   * the ordinary blocker writes; the chain walk mints markers through this method itself), and
+   * nothing outside this package needs the seam. What a hand edit or an out-of-band call can still
+   * land on a stored row is corruption {@code task_doctor} sees: a blocker claiming the prefix
+   * without the engine-minted marker shape is a named finding.
    */
-  public void enterBlocked(String reason) {
+  void enterBlocked(String reason) {
     if (!isBlocked()) {
       resumeTo = status;
       status = "blocked";

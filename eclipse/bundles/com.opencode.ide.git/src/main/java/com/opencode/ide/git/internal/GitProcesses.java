@@ -9,7 +9,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** The shared git-run pipeline and termination, used by worktree and store commands. */
+/**
+ * The shared git-run pipeline and termination behind the store's git commands (the worktree
+ * commands were retired with the worktree isolation layer, T-306).
+ */
 final class GitProcesses {
   private GitProcesses() {}
 
@@ -43,10 +46,10 @@ final class GitProcesses {
   }
 
   /**
-   * The one run pipeline (2026-09-23 CPD finding: GitStore and GitWorktreeManager copy-pasted it):
-   * both streams drained while the process runs, a bounded wait, forced termination on interrupt or
-   * timeout. A failure is a VALUE here - each caller maps it to its own error style (error output
-   * vs exception).
+   * The one run pipeline (2026-09-23 CPD finding: the store and worktree paths copy-pasted it — the
+   * worktree path was retired with the worktree isolation layer, T-306): both streams drained while
+   * the process runs, a bounded wait, forced termination on interrupt or timeout. A failure is a
+   * VALUE here - each caller maps it to its own error style (error output vs exception).
    *
    * <p>A LOST DRAIN is loud, never silent: {@code join} timing out or a stream read failing turns
    * the result into a failure ({@code "output drain lost for git ..."}), so callers can retry or

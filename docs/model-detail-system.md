@@ -84,7 +84,7 @@ network call of its own, and no fact it was not given.
   `Model.variantNames()` (reasoning-effort variants: `none, low, …` or none at all). Fed by
   `OpencodeClient.getProviders(directory)` (`GET /api/provider` and `/api/model`,
   `OpencodeClient.java:62-67`) through `ChatSessionController.loadSelectorData`
-  (`ChatSessionController.java:1379-1396`). The flat `getModels(directory)` catalog
+  (`ChatSessionController.java:1445`). The flat `getModels(directory)` catalog
   (`GET /api/model`, `OpencodeClient.java:210-217`, T-149's verb) carries the same `Model`
   type and the same fields — the two routes are one catalog seen twice, not two sources.
 - **P-2 — The selector's catalog holder (`ChatSelectorState`).** Keeps the `Model` records
@@ -109,7 +109,7 @@ network call of its own, and no fact it was not given.
   model pick (`:500`) and after every catalog load (`renderModelSelection`, `:1044`).
 - **P-5 — The shared wording seam (`ContextUsage`).** `usdLabel(double)` → `$9.96` /
   `$0.00` (`Locale.ROOT`, two decimals) and `tokensLabel(long)` → `1,234 tokens`
-  (`ContextUsage.java:118-138`) — the ONE formatter for every surface: T-149's status strip,
+  (`ContextUsage.java:69-121`) — the ONE formatter for every surface: T-149's status strip,
   T-151's Context block, and this line. Its sibling `costLabel` (hides `null` and `<= 0`,
   the footer's "hide zero spend" behavior) is NOT part of the detail line — the detail shows
   the catalog's price, not session spend.

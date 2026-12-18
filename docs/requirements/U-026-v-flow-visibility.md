@@ -87,13 +87,13 @@ both in the product backlog.
 
 | FR | Status | Note |
 |---|---|---|
-| FR-001 | Delivered | `StageJourney` derives the journey from history events only (StageJourney.java:14-43) |
-| FR-002 | Delivered | per-card `<visited>/10`, distinct stages — Q-002's lean answer (BoardView.java:1287, :1366) |
-| FR-003 | Delivered | the movement trace as paste-ready plain text (BoardView.java:1016, :1151) |
-| FR-004 | Delivered | the `sent back from X: <reason>` shape rides the card/trace (BoardModel.java:391; StageJourney) |
-| FR-005, FR-006 | **Not delivered** | the digest exists only as an on-demand Board dialog (WaveDigest.java; BoardView.java:1620-1622, :2210-2221) — no plan/close hook, no UI-free render — U-056 → U-061/U-062 |
+| FR-001 | Delivered | `StageJourney` derives the journey from history events only (StageJourney.java:134-155) |
+| FR-002 | Delivered | per-card `<visited>/10`, distinct stages — Q-002's lean answer (BoardView.java:941) |
+| FR-003 | Delivered | the movement trace as paste-ready plain text (BoardView.java:1017; `StageJourney`'s trace text) |
+| FR-004 | Delivered | the `sent back from X: <reason>` shape rides the card/trace (BoardModel.java:350; StageJourney) |
+| FR-005, FR-006 | **Not delivered** | the digest exists only as an on-demand Board dialog (WaveDigest.java; BoardView's "Wave digest" action) — no plan/close hook, no UI-free render — U-056 → U-061/U-062 |
 | FR-007 | Delivered | pure projection — no feature here writes to the store |
-| FR-008 | Delivered | pass events count as movement (the codec recognizes `stage N passed`, TaskStore.java:684; StageJourney) |
+| FR-008 | Delivered | pass events count as movement (the codec recognizes `stage N passed`, TaskStore.java:1245; StageJourney) |
 
 ## Open Questions
 

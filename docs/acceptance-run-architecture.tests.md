@@ -62,6 +62,13 @@ APPROVE-WITH-NOTES) is advisory to the engine review pass, which alone sets
   negation or amendment context (lines 25, 27, 104, 270 — "no stamped
   actor", "not on stamped transition actors", "attribution is partial");
   amended diagram box (line 81, `history (actors partial)`).
+  [T-307 update, 2026-12-18: the diagram has since been converted to Mermaid
+  agentflow under the visualization convention (docs/README.md ground rules).
+  Ruling quoted: "acceptance-run-architecture.md module diagram — AGENT FLOW
+  (the acceptance run machinery: ticker dispatch, worker fulfillment, the
+  verdict) — CONVERTED". The label `history (actors partial)` survives
+  verbatim in the converted M1 store node; the box line and line-number
+  claims in this record stand as the pre-conversion history they measured.]
 
 ### AT-A-902 · Coherence with the amended system definition (T-098 AC1, part 2) — PASS
 
@@ -104,6 +111,13 @@ APPROVE-WITH-NOTES) is advisory to the engine review pass, which alone sets
   to its three sibling box lines (69/69/69, bottom border 49); interior
   padding compensated (4 spaces → 1), and the right-edge context
   `│      └────────────┘` is byte-identical in the diff's −/+ lines.
+  [T-307 update, 2026-12-18: superseded as a live claim by the diagram's
+  conversion to Mermaid agentflow (ruling quoted: "acceptance-run-architecture.md
+  module diagram — AGENT FLOW (the acceptance run machinery: ticker dispatch,
+  worker fulfillment, the verdict) — CONVERTED"). The alignment measurements
+  above remain true of the pre-conversion ASCII box T-098 amended and are kept
+  as its history; the converted M1 store node carries `history (actors
+  partial)` verbatim in its label.]
 - Lane: `docs/acceptance-run-system.tests.md` untouched (clean in git
   status), as T-098 required. The also-modified `docs/acceptance-run-system.md`
   is T-097's own uncommitted amendment (same wave), not T-098's write.

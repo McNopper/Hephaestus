@@ -121,22 +121,49 @@ Cross-cutting (each anchored in an existing component, no new owners):
   (U-061); it has no dedicated store API (accepted, [SYS §8]); the
   instance comment is the machine-readable half.
 
-```text
-              [C5 knowledge]  static: oracle spec · extension wording · rules
-                ▲ E7               ▲ E8
-                │ loads            │ loads
-          [C2 evaluator]      [C3 assistant]══ the owner's explicit go ══► E3
-            │ E1 query +         │ E2 query + record · owner-speech        │
-            │ outcome record     │ re-record · cut results + failures      ▼
-            ▼                    ▼                                   [C4 cut]
-   ┌──────────────────────────────────────────┐                    │ E5 D-002
-   │ [C1 store] wave members · acceptance     │                    ▼
-   │ instance · comments/artifacts (`by`) ·   │               repo tree
-   │ history · sprint records                 │                    ▲
-   └──────────────────────────────────────────┘                    │ E4
-            ▲ E6 read + done                                 [owner]
-         [C6 verdict]          (owner edges: E9 evidence writes → C1;
-                                E4 may run the cut; the go unlocks E3)
+```mermaid
+agentflow TB
+  flow knowledge["C5 knowledge (static)"]
+    spec["static: oracle spec · extension wording · rules"]@{ instruction: "Read by control; never an active process; runtime state never lives here (ROADMAP holds the rule, the store holds the state). E7 (loads by C2): SKILL.md (the tick procedure it rides in) + the STEP 6 EXTENSION wording + the oracle spec. E8 (loads by C3): the cadence doc (fallback evaluation + executor rules), the standing rule, and the sibling mint wording." }
+  end
+
+  flow evaluator["C2 evaluator (control)"]
+    sweep["the ONLY routine evaluator: the close sweep (tick step 6) runs the evidence query for each completed wave; records the outcome exactly twice - a digest line + an instance comment"]@{ instruction: "E1 (to C1): query + outcome record - nothing else (no claim, no status change, no task_set_blocked, no spawn). E7 (to C5): loads. Outcomes: UNLOCKED (evidence ref) / PENDING REVIEW. Denied: C2 never runs release.ps1, never blocks or escalates, never writes owner identities." }
+  end
+
+  flow assistant["C3 assistant (control)"]
+    assist["fallback evaluator when no ticker is armed (same query, announced in chat - H7); the EXECUTOR of the cut; re-recorder of owner speech under owner identities; recorder of cut results and script failures on the instance"]@{ instruction: "E2 (to C1): query + record · owner-speech re-record · cut results + failures. E3 (to C4): release.ps1 invocation - preconditions: the owner's explicit go (the release decision, R5), between passes (quiet tree), version = an explicit plain X.Y.Z passed as the mandatory -ReleaseVersion argument; the exit result flows back and is recorded over E2. E8 (to C5): loads." }
+  end
+
+  flow cut["C4 cut (tool - passive)"]
+    sequence["the D-002 release sequence under its own guards (in-repo, release branch, clean tree, tag-exists, X.Y.Z format, freshness); self-validating - the flow adds no validation of its own"]@{ instruction: "E5 D-002 (to the repo tree): set-version -> quality gate -> Release vX.Y.Z commit + annotated tag -> optional -Push (owner directive 2026-11-27: the bump happens on demand behind -BumpNext); every Die aborts before harm. E3 enters here (gated by the owner's explicit go); E4: the owner may run the script personally. C4 has no store access (C4 to C1 denied)." }
+  end
+
+  flow store["C1 store (substrate)"]
+    memory["wave members · acceptance instance · comments/artifacts (`by`) · history · sprint records"]@{ instruction: "The only evidence and state substrate: holds NO cadence-specific concept - no pending-release marker, no evaluated-flag; mutated only through the task_* verbs. E1 (from C2): query + outcome record. E2 (from C3): the same query + record. E6 (from C6): read + done. E9 (from the owner): evidence writes. Zero outgoing edges - the store is a passive substrate." }
+  end
+
+  flow verdict["C6 verdict (governance)"]
+    judgment["the engine review pass: the only done authority for the wave's tickets (the NECESSARY half of every release condition) and, after a cut, for the acceptance instance itself; never the sufficient half"]@{ instruction: "E6 (to C1): read + done. No verdict pattern, however green, triggers or unlocks a cut (C6 to C4 denied); verdicts are machine verdicts, never evidence." }
+  end
+
+  flow owner["owner (the human principal - outside the machinery)"]
+    go["the owner's explicit go"]@{ instruction: "(owner edges: E9 evidence writes → C1; E4 may run the cut; the go unlocks E3). E4: the owner may run the script personally (the owner can do anything). E9: direct evidence writes - owner-set comments and artifacts, the only HUMAN class." }
+  end
+
+  flow tree["repo tree"]
+    mutation["E5 D-002 lands here: the tag, the release commits"]@{ instruction: "Git anchors RESULTS (the tag, the release commits), never the trigger; the module that cuts reads no instances (the structural form of [REC G5])." }
+  end
+
+  evaluator --> store
+  assistant --> store
+  assistant --> cut
+  owner --> cut
+  cut --> tree
+  verdict --> store
+  evaluator --> knowledge
+  assistant --> knowledge
+  owner --> store
 ```
 
 ## Dependency rules (default-deny)

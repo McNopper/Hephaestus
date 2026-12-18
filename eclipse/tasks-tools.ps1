@@ -53,7 +53,7 @@ trap {
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-# Fleet workers run this script from a WORKTREE checkout (opencode resolves
+# Worker sessions run this script from a WORKTREE checkout (opencode resolves
 # the MCP command relative to the session directory), and worktrees have no
 # target/ jars - they are gitignored build output. Fall back to the MAIN
 # checkout's eclipse/ dir (via git's common-dir) when local jars are absent.
@@ -87,7 +87,7 @@ if (-not $java) { throw "java not found on PATH and JAVA_HOME does not point at 
 #       deploy, never touched by gate rebuilds; a live server SURVIVES gates.
 #    2. Reactor targets (newest dev build) - volatile: gates wipe them, which
 #       is what kills respawns mid-arc (B-027).
-#    3. Staged copies (.git/opencode-fleet/lib) - last resort.
+#    3. Staged copies (.git/opencode-build/lib) - last resort.
 #    Dev builds reach the server by REDEPLOYING (deploy-dev.ps1) - the store
 #    protocol changes rarely, and the ticket FILES are the interface.
 # B-027 follow-up: when ECLIPSE_HOME is unset (sessions started before it was
@@ -105,7 +105,7 @@ function Find-ServerJar([string]$bundle) {
         Where-Object { $_.Name -notmatch 'sources' } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($jar) { return $jar }
-    $stagedRoot = Join-Path (Split-Path -Parent $here) ".git/opencode-fleet/lib/tasks-tools"
+    $stagedRoot = Join-Path (Split-Path -Parent $here) ".git/opencode-build/lib/tasks-tools"
     $staged = Get-ChildItem $stagedRoot -Directory -ErrorAction SilentlyContinue |
         Sort-Object Name -Descending | Select-Object -First 1
     if ($staged) {
@@ -143,7 +143,7 @@ if (-not $gsonJar) {
 #     versioned dir also keeps concurrent servers from locking each other's
 #     copies on Windows; old versions are pruned best-effort.
 function Publish-ToolClasspath([string[]]$jars, [string]$name) {
-    $stageRoot = Join-Path (Split-Path -Parent $here) ".git/opencode-fleet/lib"
+    $stageRoot = Join-Path (Split-Path -Parent $here) ".git/opencode-build/lib"
     try {
         $stage = Join-Path $stageRoot "$name/$([DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'))"
         New-Item -ItemType Directory -Path $stage -Force | Out-Null

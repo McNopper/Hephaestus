@@ -168,22 +168,22 @@ the code. "Host tier" = deliberately served by Eclipse, not the chat.
 
 | Family | State in the Eclipse chat | Citation |
 |---|---|---|
-| Composer input: `@` mentions | **Landed:** `@` fuzzy file dropdown merging `@alias` reference roots above the files; picks stay plain text; Esc dismiss/re-arm per token | [LANE] floor table [ADOPT L350]; `ChatView.java:1207-1297`, `FileReferenceToken.java`, chat-web README bridge `__setFileQuery/__setFileCompletions` |
+| Composer input: `@` mentions | **Landed:** `@` fuzzy file dropdown merging `@alias` reference roots above the files; picks stay plain text; Esc dismiss/re-arm per token | [LANE] floor table [ADOPT L350]; `ChatView.java:411-430` (the `@`-dropdown handler), `FileReferenceToken.java`, chat-web README bridge `__setFileQuery/__setFileCompletions` |
 | Composer input: line/range suffix | **Landed (T-065 / CP-10):** a pick carries the typed `#20-45` suffix verbatim (re-scan of the whole word, caret after path+suffix); the autocomplete query strips it so an annotated reference still matches | `FileReferenceToken.java` (`suffixOf`, `queryOf`, `replaceToken`), ChatSessionControllerTest `fileReferenceKeepsItsLineSuffixVerbatimThroughAPick` |
 | Composer input: `!` shell mode | **Landed (T-058 / CP-02):** `!`-prefixed composer line runs in the session and renders an output strip in the transcript; a `!`-send is text-only (chips dropped); blank/`!` alone is a notice | [ADOPT L83]; `ChatSessionController.inlineShellCommand` + `runInlineShell`, ChatView send branch, chat.js `__appendShell` |
-| Composer input: newline / submit | **Landed:** multi-line composer, ENTER sends, Shift+ENTER newline, `/` commands [tooltip `ChatView.java:581-584`] | `ChatView.java:581-594` |
+| Composer input: newline / submit | **Landed:** multi-line composer, ENTER sends, Shift+ENTER newline, `/` commands [tooltip `ChatView.java:697-699`] | `ChatView.java:693-709` |
 | Composer input: prompt history recall | **Landed (T-063 / CP-08):** ArrowUp/ArrowDown walk the view's sent prompts (oldest stop, no wrap) and the first ArrowUp stashes the in-progress draft so ArrowDown restores it; recorded on the send path (built-ins and `!` runs excluded), capped at 100, view-scoped | `PromptHistory.java`, ChatView key branch + `recallPrompt`, PromptHistoryTest 6/6 |
 | Composer input: attachments/images | **Landed (CP-01 / T-014-era):** `ChatRequest.files` (`{uri,name}` per attachment), the **Attach** button + chips row above the input, `clearAttachments` on send, and the transcript renders each sent prompt's attachment rows (name + kind) | `ChatRequest.java`, `ChatRequests.addFiles`, ChatView attach row, `ChatSessionController.attachmentViews`, chat.js `renderAttachments` |
-| Steering / queue | **Landed, richer than TUI:** ENTER during a run **steers immediately** (U-092); Alt+ENTER parks in the inbox; queue row = numbered table with Edit / Remove / Fork (Fork is an Eclipse extra); Steer now / Deliver next / Cancel per item | [LANE] U-071 row; `ChatView.java:1351-1369` (steer), `:551-571` (queue actions), chat-web README `__setInboxItems/__javaInboxAction`; [ADOPT L84] |
-| Built-in slash commands | **Landed (registry of 7):** `/help` `/init` `/thinking` `/undo` `/redo` `/share` `/unshare` — `/help` derives from the same registry (cannot drift); `/share`-`/unshare` show the honest not-implemented notice (upstream has since retired sharing entirely) | `ChatSessionController.java:58-74` (registry), `ChatView.java:1316-1344` (dispatch); [ADOPT L353-L354, L306 #55716] |
+| Steering / queue | **Landed, richer than TUI:** ENTER during a run **steers immediately** (U-092); Alt+ENTER parks in the inbox; queue row = numbered table with Edit / Remove / Fork (Fork is an Eclipse extra); Steer now / Deliver next / Cancel per item | [LANE] U-071 row; `ChatView.java:1625-1638` (steer), `:632-648` (queue actions), chat-web README `__setInboxItems/__javaInboxAction`; [ADOPT L84] |
+| Built-in slash commands | **Landed (registry of 7):** `/help` `/init` `/thinking` `/undo` `/redo` `/share` `/unshare` — `/help` derives from the same registry (cannot drift); `/share`-`/unshare` show the honest not-implemented notice (upstream has since retired sharing entirely) | `ChatSessionController.java:78` (`BUILT_IN_COMMANDS` registry), `ChatView.java:1601` (dispatch); [ADOPT L353-L354, L306 #55716] |
 | Project slash commands | **Landed:** picker over `GET /command` (the project's `.opencode/command/`), prefix filter, exact-name resolve, `POST /session/:id/command` run | `CommandComposer.java` (whole), [ADOPT L93] |
 | Command palette / keybinds | **Host tier:** Eclipse command palette + keybinding scheme; chat commands registered: open/new/abort/background with Ctrl+Alt+Shift+C/N/A/B; Ctrl+B in the composer backgrounds (U-064) | `plugin.xml:15-86`; `BackgroundKeys.java`; [LANE] U-064 row |
-| Model / agent / variant selectors | **Landed in-view:** Agent combo, Model combo, Reasoning-effort (variant) combo — "as in opencode"; last model + last session persist across restarts with restore offer | `ChatView.java:422-450`, `ChatViewSettings.java` (U-039); variant row [ADOPT L96] |
+| Model / agent / variant selectors | **Landed in-view:** Agent combo, Model combo, Reasoning-effort (variant) combo — "as in opencode"; last model + last session persist across restarts with restore offer | `ChatView.java:474-518`, `ChatViewSettings.java` (U-039); variant row [ADOPT L96] |
 | Session resolution on open (T-180) | **One ground of truth:** primary view resumes the *project's most recently active session* first (`ActiveSession.mostRecent` over the scoped `getSessions`), the stored `lastSessionId` only as fallback, fresh view last; secondary/"new chat" opens unaffected | `ChatView.restorePreviousSession`, `chat/internal/ActiveSession.java` (T-180) |
 | Model favorites / recents cycling | **Landed (T-064 / CP-09):** the last 5 deliberately used models persist (`KEY_RECENT_MODELS`) and list most-recent-first in the combo (vanished recents ignored; the server-default `""` stays first); favorites still not built (the FR's optional MAY) | `ChatViewSettings.recentModels/recordModelUsed`, `ModelRecents.java`, `ChatSelectorState.load(…, recents)`, ModelRecentsTest 5/5 |
-| Sessions: new / resume | **Landed:** New Session action; open with `sessionId` resumes; restore-last-session across workspace starts | `plugin.xml:16-40`, `ChatView.java:1020-1067` (`resume`), `ChatViewSettings.java` |
+| Sessions: new / resume | **Landed:** New Session action; open with `sessionId` resumes; restore-last-session across workspace starts | `plugin.xml:16-40`, `ChatView` (the `resume` path, `session resume / multiple windows`), `ChatViewSettings.java` |
 | Sessions: switcher / tabs / pin / delete | **Landed in-view (T-060 / CP-05):** the `Sessions…` button opens the recent-sessions dialog - switch rebinds the open chat in place (`controller.resume`), plus Pin/Unpin (host-side marker; no v2 pin verb) and Delete (unbinds the bound session); tabs still not in-chat (Eclipse tabs own that) | `session/SessionsDialog.java`, `ChatView.openSessionSwitcher`, `SessionPins.java`, SessionPinsTest 4/4 + ChatSelectorState's switcher cases |
-| Sessions: rename / fork / move / compact / export / stats | **Landed one hop away** (Session Details): Rename, Fork (chat also has per-message ⑂ Fork here), Move/switch agent/model, Compact context, Export/Log/Stats | [ADOPT L81, L88-L90, L96-L98]; `ChatSessionController.java:1255` (fork); chat-web README `__javaForkAt` |
+| Sessions: rename / fork / move / compact / export / stats | **Landed one hop away** (Session Details): Rename, Fork (chat also has per-message ⑂ Fork here), Move/switch agent/model, Compact context, Export/Log/Stats | [ADOPT L81, L88-L90, L96-L98]; `ChatSessionController.java:2270` (`forkAt`); chat-web README `__javaForkAt` |
 | Steering display | **Landed (T-066 / CP-11):** steered sends go out with `delivery=steer` (U-092) AND the steered text echoes into the transcript immediately (verified by `aSteeredMessageEchoesIntoTheTranscriptImmediately` with the delivery job held in flight); the stale "ENTER queues" help texts were corrected to ENTER steers / Alt+ENTER parks | `ChatSessionController.send` (immediate `appendUser`), ChatView `QUEUE_HELP` + composer tooltip, [ADOPT L310] |
 | Streaming + reasoning | **Landed:** live block-level progressive markdown, thinking indicator, streamed reasoning in collapsible details, authoritative final render, `/thinking` toolbar toggle persisted | [LANE] T-010 row; chat-web README (bridge contract + rendering rules); [ADOPT L354-L355] |
 | Tool-call rendering | **Partial:** compact state lines `tool: <name> — running…/completed ✓/error ✗`; no tool input/output expansion, no diff inside the transcript | chat.js `TOOL_LABELS` `:300-321`; chat-web README `__setAssistantText` tools field |
@@ -196,7 +196,7 @@ the code. "Host tier" = deliberately served by Eclipse, not the chat.
 | Long-turn reliability | **Landed:** progress keeps a tool-heavy turn alive up to an hour; dead-session hand-off to the late-reply watcher | [LANE] B-024 row |
 | Backgrounding | **Landed:** composer Ctrl+B / ⤵ Background button / global Ctrl+Alt+Shift+B; backgrounded sessions keep working | [LANE] U-064 row; `BackgroundKeys.java`; `plugin.xml:46-48,82-85` |
 | Subagents / shells | **Landed one hop away:** Session Details → Subagents and Shell tasks; Fleet tree nesting; output tails in consoles | [LANE] U-041 row; [ADOPT L83] |
-| Undo / redo | **Landed:** toolbar Undo/Redo + `/undo` `/redo` (git snapshot restore); two-phase revert (revert-to-here, undo/commit revert) in Session Details and per-message revert | `ChatView.java:713-731`; `ChatSessionController.java:1949`; [ADOPT L88] |
+| Undo / redo | **Landed:** toolbar Undo/Redo + `/undo` `/redo` (git snapshot restore); two-phase revert (revert-to-here, undo/commit revert) in Session Details and per-message revert | `ChatView.java:843-864`; `ChatSessionController.java:3107`; [ADOPT L88] |
 | Help / doc surface | **Landed (T-068 / CP-14):** `/help` lists the built-ins AND the capability map - every TUI command says where it lives (chat / Session Details / view / host tier / upstream-blocked / not-yet), coverage pinned to this document's Inventory A3 by CapabilityMapTest | `CapabilityMap.java`, `ChatSessionController.showHelp`, CapabilityMapTest 5/5 |
 | Stale in-app help | **Fixed (T-066 / CP-11):** the composer tooltip and the queue tooltip now state the shipped semantics (ENTER steers, Alt+ENTER parks); repo-wide grep for the stale phrasing returns 0 hits | `ChatView` `QUEUE_HELP` + composer tooltip + `submitSelection` javadoc |
 
@@ -253,7 +253,7 @@ adopt an unprobed call"; was cited L153-161, re-pointed 2026-11-26).
   or image into the composer, THEN the chat SHALL send it with the prompt
   (the v2 `POST /prompt` body's `files` field, [ADOPT L306]) and the
   transcript SHALL show the attachment on the sent message. Evidence:
-  `ChatRequest.java:20-27` (no files field), [TUI] `prompt.images.view`,
+  `ChatRequest` (no files field at registration), [TUI] `prompt.images.view`,
   CLI `run --file`. *Child: "Chat attachments: files/images on the
   composer (prompt files field)".* M/S.
 - **FR-CP-02 (H) — inline shell.** WHEN the user submits a message
@@ -307,7 +307,7 @@ adopt an unprobed call"; was cited L153-161, re-pointed 2026-11-26).
   saved-permission manager SHALL adopt the saved-permission EDIT route
   (2.1, [ADOPT L302]); and WHEN "Allow always" is chosen, THEN the saved
   pattern the server proposes SHALL be verifiable (probe + test).
-  Evidence: `ChatView.java:478-494` (ask row without input detail);
+  Evidence: `ChatView`'s ask row (no input detail at registration);
   [ADOPT L105]. *Child: "Permission surface depth: tool input, saved
   rule edit, always-pattern verification".* S.
 - **FR-CP-08 (L) — prompt history.** WHEN the user presses ArrowUp in an
@@ -319,13 +319,13 @@ adopt an unprobed call"; was cited L153-161, re-pointed 2026-11-26).
 - **FR-CP-09 (L) — model recents/favorites.** THE chat SHALL keep a
   recent-models list (the last N used, most recent first, persisted) in
   the model combo's ordering, and MAY add favorite marking. Evidence:
-  `ChatViewSettings.java:38-47` (single last model); [TUI] F2 cycling,
+  `ChatViewSettings` (single last model at registration); [TUI] F2 cycling,
   favorites. *Child: "Model selector recents (+ optional favorites)".* S.
 - **FR-CP-10 (L) — `@` line ranges.** WHEN an `@` reference in the
   composer carries a `#line` or `#start-end` suffix (typed or appended
   after a pick), THEN the chat SHALL preserve the suffix verbatim in the
   sent message (the server resolves ranges, as in the TUI). Evidence:
-  `ChatView.java:1297` / `FileReferenceToken.java` replace bare paths
+  `ChatView`'s `@` pick handler / `FileReferenceToken.java` replace bare paths
   only; [TUI] Context (`@src/auth.ts#20-45`). *Child: "@ file
   references: line/range suffix".* S.
 - **FR-CP-11 (H, small) — steering truth-in-UI.** THE chat's visible help
@@ -333,7 +333,8 @@ adopt an unprobed call"; was cited L153-161, re-pointed 2026-11-26).
   turn — U-092; Alt+ENTER parks in the inbox; Shift+ENTER newline), and
   WHEN a steer is delivered, THEN the steered text SHALL appear to the
   user immediately as sent/pending (desktop reference, [ADOPT L310]).
-  Fixes the stale texts at `ChatView.java:122` and `:583-584`. *Child:
+  Fixes the stale texts at `ChatView`'s queue/composer help strings (the
+  ENTER-queues wording). *Child:
   "Steering UX pass: fix stale ENTER-queues help; steered-message
   echo".* S.
 - **FR-CP-12 (L) — attention coverage.** WHEN a question form arrives
@@ -360,7 +361,7 @@ adopt an unprobed call"; was cited L153-161, re-pointed 2026-11-26).
   inventories; in-composer aliases for `/compact` and `/export` are
   OPTIONAL (capabilities exist in Session Details [ADOPT L97-L98]).
   Evidence: registry lists only the 7 built-ins
-  (`ChatSessionController.java:62-74`). *Child: "/help capability map
+  (`ChatSessionController.BUILT_IN_COMMANDS`). *Child: "/help capability map
   (+ optional /compact //export aliases)".* S.
 
 **Explicitly not gaps** (recorded to keep division honest): `/editor`

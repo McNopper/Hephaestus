@@ -74,17 +74,39 @@ to name its modules and make its edges explicit and default-deny.
 | **M4 `verdict`** | governance | Reviews each `in-review` ticket on store evidence and runs the central quality gate on the shared tree; the ONLY `done` authority. Neither worker nor ticker grades itself. | The engine review pass + the per-project quality gate (gate configuration is project-owned — AGENTS.md "The flow and the final check"; `eclipse/QUALITY.md` for the eclipse reactor) | [SYS §Major Parts 4; DSG §8; FR-021] |
 | **M5 `process`** | knowledge (static) | The shared procedure and per-stage discipline knowledge: one common `stage-pipeline` skill parameterized per stage by division map + discipline skill. Loaded by actors; never an active process. | `.opencode/skills/stage-pipeline/SKILL.md` + the per-stage skill family (`software-*`, `test-software-*`; the `VStages.SKILL` mapping) | [SYS §Major Parts 3 (the brief carries "its stage skill + the common `stage-pipeline` skill"); DSG §6; FR-016] |
 
-```text
-[M5 process]  (static knowledge: stage-pipeline + discipline skills)
-   ▲ E5            ▲ E6
-   │ loads         │ loads
-[M2 ticker] ─E4 spawn─► [M3 worker]           [M4 verdict]
-   │ E1                   │ E2                  │ E3 read + done     │ E7 gate
-   ▼                      ▼                     ▼                    ▼
-┌───────────────────────────────────────────────┐      ┌────────────┐
-│ [M1 store] tickets · links · readiness ·      │      │ repo tree  │
-│             claims · history (actors partial) │      └────────────┘
-└───────────────────────────────────────────────┘
+```mermaid
+agentflow TB
+  flow process["M5 process (static knowledge: stage-pipeline + discipline skills)"]
+    knowledge["the shared procedure + per-stage discipline knowledge"]@{ instruction: "One common stage-pipeline skill parameterized per stage by division map + discipline skill; loaded by the ticker and the worker, never an active process. E5: the ticker loads the common skill only. E6: the worker loads the common skill + its stage's discipline skill." }
+  end
+
+  flow ticker["M2 ticker"]
+    tick["the fixed tick: SCAN readiness → BLOCKED escalate → DONE divide → READY kickoff → CLOSE + digest"]@{ instruction: "Per stage, as a micro-sprint over the rolling per-stage record; holds the big picture, never does the discipline work, never accepts. E1: task_readiness, task_plan_sprint, task_claim, division/link creation, task_close_sprint; task_set_blocked escalation onto the basis." }
+  end
+
+  flow worker["M3 worker"]
+    finish["finish this ticket: the stage product, the artifact, the in-review flip"]@{ instruction: "One goal-driven background subagent per claimed ticket; the spawn prompt IS the brief. E2: task_get, task_add_artifact, task_update to in-review, task_add_comment, task_set_blocked." }
+  end
+
+  flow verdict["M4 verdict"]
+    judge["review each in-review ticket on store evidence"]@{ instruction: "The ONLY done authority; neither worker nor ticker grades itself. E3: task_get / task_traceability reads + the done transition." }
+  end
+
+  flow store["M1 store"]
+    memory["tickets · links · readiness · claims · history (actors partial)"]@{ instruction: "The single coordination blackboard; mutated only through the task_* verbs." }
+  end
+
+  flow tree["repo tree"]
+    gate["E7 gate: the central quality gate (build/tests/lint)"]@{ instruction: "The central quality gate runs on the shared tree after each landing." }
+  end
+
+  process --> ticker
+  process --> worker
+  ticker --> worker
+  ticker --> store
+  worker --> store
+  verdict --> store
+  verdict --> tree
 ```
 
 ### System part → module mapping

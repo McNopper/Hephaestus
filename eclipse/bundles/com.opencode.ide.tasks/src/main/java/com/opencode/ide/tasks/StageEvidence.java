@@ -220,9 +220,10 @@ public final class StageEvidence {
 
   /**
    * Whether a merge failure detail is the SETTLE CHECK's heuristic refusal ("worker produced no
-   * changes", see {@code com.opencode.ide.git.internal.GitWorktreeManager}) rather than a real
-   * merge failure - the distinction FR-011 needs to route heuristic refusals into the
-   * originator-retry path instead of blocking.
+   * changes" — the message shape the retired worktree layer's merge gate emitted; the producer is
+   * gone with the worktree isolation layer, T-306, the matcher stays as FR-011's routing hook)
+   * rather than a real merge failure - the distinction FR-011 needs to route heuristic refusals
+   * into the originator-retry path instead of blocking.
    */
   public static boolean isSettleRefusal(String detail) {
     return detail != null && detail.startsWith("worker produced no changes");

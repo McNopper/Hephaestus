@@ -101,11 +101,13 @@ HTTP Basic auth**, and the **port is dynamic** — so discovery comes first:
 
 2. **Map session → ticket** — fleet sessions carry the ticket id in their
    title: workers are `[<id>] <title>`, reviews `[<id>] review: <title>`
-   (U-054). Map by that prefix first; the belt-and-braces fallback is the
-   worktree directory: a fleet worker session's `location.directory` is
-   `<repoRoot>/.git/opencode-fleet/<ticket-id>` — the last path segment is the
-   ticket id. Sessions in the main checkout without a ticket id in their title
-   are overhead; keep them in the aggregates, attribute them to `(unassigned)`.
+   (U-054). Map by that prefix first. (The old belt-and-braces fallback — a
+   fleet worker session's `location.directory` was
+   `<repoRoot>/.git/opencode-fleet/<ticket-id>` — died with the worktree
+   isolation layer, retired in T-306; `location.directory` is now just the
+   session's own directory.) Sessions in the main checkout without a ticket id
+   in their title are overhead; keep them in the aggregates, attribute them to
+   `(unassigned)`.
 3. **Record actuals on each ticket** — append one comment in the engine's
    `fleet actuals:` format; the Board's cost overview and the dispatch budget
    parse **only that prefix** (any other format, e.g. `telemetry: …`, is

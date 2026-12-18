@@ -6,7 +6,11 @@
 #                 (the retired .harness/ticker-state.json file is gone): pause is
 #                 host-cycle-durable (probed 2026-12-15: a paused record survived a
 #                 serve kill+respawn and the list reported `paused`).
-# Enable action:  .opencode/skills/stage-pipeline/ticker-setup.ps1 (fresh session + automation)
+# Enable action:  .opencode/skills/stage-pipeline/ticker-setup.ps1 (T-304: edits the
+#                 existing record in place when its steward binding is alive - id,
+#                 runCount and state kept; a fresh steward + fresh record only when
+#                 the binding is dead or no record exists - which is exactly this
+#                 script's re-arm edge below)
 # Disable action: ticker-setup.ps1 -Disable - pause the ticker-v record(s). Nothing re-arms
 #                 against a paused or an absent record (the durable disable).
 #
