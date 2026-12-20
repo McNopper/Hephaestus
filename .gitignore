@@ -22,3 +22,6 @@ target/
 
 *.class
 
+
+# The markdownviewer project's store belongs to the MarkdownViewer repo (owner, 2026-12-20)
+.harness/tasks/markdownviewer/
