@@ -10,8 +10,40 @@
 - **Related:** `AGENTS.md` (the process doctrine — where a row here
   contradicts it, `AGENTS.md` is right); `docs/HISTORY.md` (changelog);
   `docs/feature-matrix.md` (the shipped-state matrix); the task store
-  (the status source of record — this file points at tickets, it does not
+  (the status source of record - this file points at tickets, it does not
   duplicate their state).
+
+## Status
+
+**The harness is done and sits in maintenance mode** (owner, 2026-12-25). The
+owner closed the last fourteen tickets that day ("let define the harness as
+done, so [all] remaining tickets are done"); with that the store's open set
+went to zero, and every ticket after that point is work the owner asked for.
+The chain-safe sweep that followed moved every remaining ticket to
+`_archive/` (40 files, none chain-held any longer once the acceptance
+instances closed), so the working set was empty. The last release is `v1.2.0`
+(2026-12-20) on opencode 2.6.6, built against the Eclipse 2026-06 target and
+verified on Eclipse 2026-12.
+
+Maintenance mode means three things:
+
+- Nothing generates work on its own: no ticker-v record exists, both
+  watchdog tasks are disabled, and a ticket is opened only when the owner
+  asks for one.
+- New work starts from a new goal, registered in the store as its own
+  ticket. The Vision below is the standing direction, not an open item.
+- Upstream opencode releases are adopted on demand rather than on a
+  schedule; `docs/opencode-v2-adoption.md` records where the pin stands.
+
+How the last tickets closed, so the record is not misread later:
+
+- The six live-acceptance instances (T-161, T-162, T-165, T-167, T-171,
+  T-173) are `done` by the owner's declaration. Their check lines were not
+  run at the keyboard, and each ticket says so.
+- T-040, T-156, T-194, T-195, T-196, T-315, U-013 and U-098 are
+  `not-implemented`: the features, the fix and the measurements they asked
+  for are not built. Closing T-315 leaves two chain-marker seams as known
+  behaviour, described on that ticket.
 
 ## Vision
 
@@ -126,15 +158,14 @@ live tool registry). For the record, what each delivered:
 - **U-052** - `inputs changed:` markers (D-003 option B) - stamp + idempotent production-tick marker.
 - **U-075** - TUI-vs-Eclipse responsiveness spike (report-only; interactive half parked as T-156).
 
-Still open in this lane:
+Left as notes when the harness was declared done (no tickets behind them; see Status):
 
-- **Pipeline continuation** - the ONE schedule ran the whole V and **halted on owner directive 2026-11-17** ("stop the ticker, implement here without subagents to become stable"): schedule deleted, durable disable in `.harness/ticker-state.json`, steward replied `HALTED`. Re-arming is `ticker-setup.ps1` (owner's call). Six stageless verdicts were owed when it stopped (T-091, U-052, U-075, U-102, U-104, U-105 - recorded as deferred-with-reason on T-177); they have since resolved out of the queue: **T-091 is `done`**, U-075 is archived `done`, and U-052/U-102/U-104/U-105 were purged per owner directive (their work landed). A-002/A-003/A-004: **done**.
+- **Pipeline continuation** - the ONE schedule ran the whole V and **halted on owner directive 2026-11-17** ("stop the ticker, implement here without subagents to become stable"): schedule deleted, durable disable in `.harness/ticker-state.json` (that state file was retired in T-293; the disable is now the absence of a ticker-v record, confirmed 2026-12-25), steward replied `HALTED`. Re-arming is `ticker-setup.ps1` (owner's call). Six stageless verdicts were owed when it stopped (T-091, U-052, U-075, U-102, U-104, U-105 - recorded as deferred-with-reason on T-177); they have since resolved out of the queue: **T-091 is `done`**, U-075 is archived `done`, and U-052/U-102/U-104/U-105 were purged per owner directive (their work landed). A-002/A-003/A-004: **done**.
 - **T-176** - `eclipse-build` MCP endpoint never starts in a deployed Eclipse
   (minted from T-040's failed live pass) - **not-implemented: it will not
-  land**; `eclipse-build` was deprecated and reverted 2026-11-18. What stays
-  open is T-040's disposition per its own blocker: the owner retires T-040
-  together with the eclipse-build deprecation, or a NEW Agent-Tools design
-  revives the checklist.
+  land**; `eclipse-build` was deprecated and reverted 2026-11-18. T-040 is
+  retired with it (`not-implemented`, 2026-12-25); a NEW Agent-Tools design,
+  if ever wanted, starts from a new requirement.
 - **Launched shells in the server browser** - keep the Server view's
   visibility of a session's launched shells first-class (owner requirement
   2026-11-16: "i also see the launched shells in the server browser"). Today
@@ -153,10 +184,10 @@ They are the durable lanes only - the working set beyond them (the v1.0.0 goal `
 - **Acceptance-run / autonomy spectrum** — ✅ closed: `T-132`/`T-134`/`T-136`/`T-138` done with their test pairs `T-133`/`T-135`/`T-137`/`T-139` and the criteria tickets `T-108`, `T-124`, `T-126`, `T-128`, `T-131` - all nine FAIL round-trips reworked and re-verdicted PASS 2026-11-17.
 - **Build perf** — ✅ closed: `T-007` (phase 1) and `T-008` (phase 2) both **done** - target-platform diet + dev/gate profiles + jgit qualifier, then the plain-surefire lane + coverage manifest.
 - **Docs de-fleet & coherence** — ✅ closed: `T-087…T-092` all **done** (T-091 accepted after the ticker halt), `T-037` closed (rework PASS), umbrella `E-006` accepted (7ee665b: 47/47 children done, coherence rows resolved).
-- **Gaps still to ticket** - G2 (assistant footer parity), G3 (subagent/shell live counts) from `docs/tui-visible-surface-review.md`.
-- **opencode adoption & replacement** - registered 2026-12-13 (owner-ordered review + rubberduck): the verdicts live in the store as `T-283`-`T-294`, all **parked** ("for now, just get stable") - six consumer candidates, the `session.interrupt` ruling, the adoption-record integrity pass (false justifications + watch-list holes + fired revisit conditions), the W13 job-transport gap, the `contextUsage` replacement (server truth vs the TUI-port math), the ticker arming-surface migration and the MCP-resilience re-evaluation. Strict-policy core verdict: the store/steering/PM machinery **keeps** its necessity claim at 2.5.1 (zero task/ticket/todo routes in the 212-op contract); every KEEP row carries a quoted justification, every REPLACE row a probe gate. Detail: the tickets + `docs/opencode-v2-adoption.md`.
-- **Owner-gated** — T-040 (blocked; disposition per its own blocker: the owner retires T-040 together with the eclipse-build deprecation, or a NEW Agent-Tools design revives the checklist - T-176 will not land), T-156 (interactive instrumentation), U-098 (paused), U-013 (paused), the six `owner-acceptance` instances (T-161/T-162/T-165/T-167/T-171/T-173).
-- **Awaiting a verdict** (store `in-review`) - the live set belongs to the store (`task_list(status=in-review)` or the Board's in-review column), not to this file: a snapshot here went stale within days (21 on 2026-11-17) and every count written since moved again within hours, so no figure is restated. The stable part of the set is the six `owner-acceptance` instances named on the Owner-gated row above; how many sit in review *right now* is the store's answer, and verdicts resume with the next armed pass or an owner-directed review.
+- **Gaps on record, not ticketed** - G2 (assistant footer parity) and G3 (subagent/shell live counts), from `docs/tui-visible-surface-review.md`. They stayed unticketed through the done-declaration and remain documented gaps there unless the owner reopens them.
+- **opencode adoption & replacement** - registered 2026-12-13 (owner-ordered review + rubberduck): the verdicts live in the store as `T-283`-`T-294`, all **closed** by 2026-12-18 (the six consumers landed, the six verdicts recorded) - six consumer candidates, the `session.interrupt` ruling, the adoption-record integrity pass (false justifications + watch-list holes + fired revisit conditions), the W13 job-transport gap, the `contextUsage` replacement (server truth vs the TUI-port math), the ticker arming-surface migration and the MCP-resilience re-evaluation. Strict-policy core verdict: the store/steering/PM machinery **keeps** its necessity claim at 2.5.1 (zero task/ticket/todo routes in the 212-op contract); every KEEP row carries a quoted justification, every REPLACE row a probe gate. Detail: the tickets + `docs/opencode-v2-adoption.md`.
+- **Owner-gated** - closed 2026-12-25 with the done-declaration (see Status): T-040, T-156, U-098, U-013 and the six `owner-acceptance` instances (T-161/T-162/T-165/T-167/T-171/T-173).
+- **Awaiting a verdict** (store `in-review`) - none since 2026-12-25, when the six `owner-acceptance` instances closed. Should the set ever be non-empty again, its live membership is the store's answer (`task_list(status=in-review)` or the Board's in-review column), never a figure in this file.
 
 ## Decisions
 
