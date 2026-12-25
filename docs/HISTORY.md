@@ -769,3 +769,4 @@ retired fleet documents are deliberate pointer paths.
   date references, none of pure narrative) but not tightened - the per-rule
   mapping the doctrine file demands was more than this pass could complete
   rigorously. The inventory and a proposed diff are recorded on T-318.
+- **Moved from AGENTS.md (the AGENTS.md follow-up):** two pieces of dated evidence that stood twice and once there are now stated once, here. The U-111 acceptance evidence (the AE-6 comment on the archived ticket): requirements T-031, linked system child A-001, engine verdicts throughout - the stage-pipeline arc ran through its engine verdicts. The worked example beside it (2026-11-14): an unattended ticker-v run drove the wave end-to-end and the owner's review and acceptance cut release v0.2.0 (H16 records the release itself).

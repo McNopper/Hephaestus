@@ -123,9 +123,7 @@ readiness gating of the children: contracts.md → Ticket contract). Division
 is performed by the stage's ticker/agent on completion; the downstream stage's
 ticker discovers the new tickets via readiness at its next tick (the tick
 boundary is the only synchronization point). Design:
-`docs/design-stage-pipeline.md`; live acceptance evidence: ticket `U-111`
-(AE-6 comment — requirements T-031 → linked system child A-001, engine
-verdicts throughout).
+`docs/design-stage-pipeline.md`.
 
 **Ticker strategy (resolution-first, U-110):** the ticker's pass - one
 `ticker-v` schedule walking every stage in canonical order - resolves BLOCKED
@@ -152,11 +150,9 @@ recurring basis — agents execute, review, accept and advance; the maintainer's
 ONLY regular duty is resolving **NEEDS-HUMAN items** — tickets whose blocked
 flag is set with no live fleet job retrying them; clearing the blocker
 returns them to the pump. Everything else should need zero end-user action.
-U-021 (reviewer auto-accept + auto-advance), U-022 (recurring waves +
-escalation surface) and U-023 (clarification loop: agents pass back to the
-originator agent; round-trip limits escalate to the maintainer) implement this —
-the Hephaestus principle: fully autonomous fleets and waves, the maintainer as
-last resort.
+Reviewer auto-accept and auto-advance, recurring waves and their escalation surface,
+and the clarification loop with bounded round-trips implement this — the
+Hephaestus principle: fully autonomous fleets and waves, the maintainer as last resort.
 
 **The autonomy spectrum (the operating model, owner requirement 2026-11-15):**
 in general the harness runs until the **Product Goal** (`ROADMAP.md` Vision)
@@ -180,9 +176,7 @@ no-edge rule keeps intake, pump and gates apart — every interaction among
 them is store-mediated (`docs/autonomy-spectrum-architecture.md`, E1–E6
 plus the seven denials). A GOAL root with no dial record falls through to
 the safe end at the kickoff read — `run-to-Product-Goal` with the T-041
-floor — never a question back to the owner, never a stall. Worked example
-(2026-11-14): an unattended ticker-v run drove the wave end-to-end, and the
-owner's review and acceptance cut release `v0.2.0`.
+floor — never a question back to the owner, never a stall.
 
 The **task store** stores **tickets**, scoped per **project** (one
 subdirectory of `.harness/tasks/` each, so several independent projects run at once).
@@ -407,9 +401,7 @@ Concretely, the chat agent — the PO's **kickoff assistant** — can:
 The tickers themselves run **unattended**: schedules fire the tick prompt, the
 `stage-pipeline` skill drives the fixed procedure, and the machinery keeps running
 when the chat closes — the maintainer's only regular duty is resolving
-NEEDS-HUMAN escalations. Live acceptance evidence: ticket `U-111` (AE-6 —
-requirements T-031 → division → linked system child A-001, engine verdicts
-throughout).
+NEEDS-HUMAN escalations.
 
 ## eclipse/ — the IDE harness
 
