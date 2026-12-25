@@ -36,31 +36,36 @@ Different questions have different doors:
 
 ## What is in here
 
-97 files: **71 Markdown documents** (66 at this level, 5 under
-`docs/requirements/`) plus 26 support files - 24 `opencode-v2-surface-*.txt`
-API snapshots kept beside the adoption matrix for diff history (newest:
-`docs/opencode-v2-surface-2.6.6.txt`), the one-line fleet-era marker
+Markdown documents - the guides, the V records and the changelog - plus a
+few support files: the `opencode-v2-surface-*.txt` API snapshots kept beside
+the adoption matrix for diff history, the one-line fleet-era marker
 `docs/fleet-smoke-marker.txt`, and the V-model animation
 `docs/assets/v-model-agents.gif` used by the root `README.md`.
 
-| Group | Files | What it is |
-|---|---|---|
-| Human guides & reference | 7 | how to run, set up, test and understand the harness (see [Guides and reference](#guides-and-reference)) |
-| V-record clusters | 39 | six families of paired definition/verification records (see [The six V-record clusters](#the-six-v-record-clusters)) |
-| Chat-surface inventories | 2 | three views of one subject, the third living in `docs/TESTING.md` (see [The chat-surface inventories](#the-chat-surface-inventories)) |
-| Stage-pipeline records | 2 | the requirements and design records of the stage pipeline itself (see [The stage-pipeline records](#the-stage-pipeline-records)) |
-| Single-ticket records | 3 | one-stage V records that never grew a family (see [Single-ticket records](#single-ticket-records)) |
-| Requirements records | 5 | older requirements definitions, kept under `docs/requirements/` |
-| Dated records | 7 | evidence written on a specific date; read as history (see [Dated records](#dated-records)) |
-| The adoption matrix | 1 | `docs/opencode-v2-adoption.md` plus its 24 API snapshots |
-| The changelog | 1 | `docs/HISTORY.md` |
-| Retired fleet set | 4 | pointers left behind by the fleet's removal (see [Retired fleet documents](#retired-fleet-documents)) |
+The directory is deliberately not counted here. It grows by one snapshot
+with every opencode adoption round and whenever a document is added or
+retired, so a written total is stale by the next change; when you need a
+number, read it from git. The newest snapshot is the one with the highest
+version in its file name.
 
-(The Phase-A audit of 2026-11-26 counted 64 prose docs; re-counting with
-`git ls-files docs` gave 70 Markdown files then, and the audit's own buckets
-summed to 331 of the 332 tracked Markdown files in the repository then - one
-file sat outside its map. This index covers every file the directory holds
-now.)
+```text
+git ls-files docs                       # everything tracked under docs/
+git ls-files 'docs/*.md'                # the Markdown documents, requirements/ included
+git ls-files -- docs ':(exclude)*.md'   # the support files
+```
+
+| Group | What it is |
+|---|---|
+| Human guides & reference | how to run, set up, test and understand the harness (see [Guides and reference](#guides-and-reference)) |
+| V-record clusters | six families of paired definition/verification records (see [The six V-record clusters](#the-six-v-record-clusters)) |
+| Chat-surface inventories | three views of one subject, the third living in `docs/TESTING.md` (see [The chat-surface inventories](#the-chat-surface-inventories)) |
+| Stage-pipeline records | the requirements and design records of the stage pipeline itself (see [The stage-pipeline records](#the-stage-pipeline-records)) |
+| Single-ticket records | one-stage V records that never grew a family (see [Single-ticket records](#single-ticket-records)) |
+| Requirements records | older requirements definitions, kept under `docs/requirements/` |
+| Dated records | evidence written on a specific date; read as history (see [Dated records](#dated-records)) |
+| The adoption matrix | `docs/opencode-v2-adoption.md` plus its `opencode-v2-surface-*.txt` snapshots |
+| The changelog | `docs/HISTORY.md` |
+| Retired fleet set | pointers left behind by the fleet's removal (see [Retired fleet documents](#retired-fleet-documents)) |
 
 ## How to read a V record
 
@@ -100,7 +105,7 @@ the V-model's paired-verification structure laid out in files. The family map
 for each lives here, in one place, rather than inside the records themselves -
 the records stay exactly as their tickets recorded them.
 
-### Cluster: acceptance-run (10 files)
+### Cluster: acceptance-run
 
 **Family map.** The canonical file is `docs/acceptance-run-design.md` (ticket
 T-095, the inside-of-modules design), verified by its paired
@@ -119,9 +124,9 @@ the canonical design is not superseded by it. The implementation leg exists
 only as `docs/acceptance-run-implementation-amended.md` (T-134's delta map -
 this family never had a non-amended implementation document). The family's
 paths are pinned by the artifact references on T-095, T-111, T-112, T-134 and
-T-135, so all ten files are read in place.
+T-135, so every file is read in place.
 
-### Cluster: unified-ticker (7 files)
+### Cluster: unified-ticker
 
 **Family map.** Start at `docs/unified-ticker-requirements.md` (T-035 - what
 `ticker-v` must do and why), then `docs/unified-ticker-system.md` for how one
@@ -138,7 +143,7 @@ prototype provenance on T-035 (the ticket's own words: a prototype was built
 first, the ticket's legs specify, verify and harden it). The missing
 implementation document is the family's honest shape, not a gap.
 
-### Cluster: release-cadence (6 files)
+### Cluster: release-cadence
 
 **Family map.** The leading file is `docs/release-cadence-flow.md` - and here
 is the naming catch: **the file called `-flow` IS the system leg** (its own
@@ -151,7 +156,7 @@ normally: `docs/release-cadence-architecture.md` + `docs/release-cadence-archite
 (T-110) and `docs/release-cadence-design.md` + `docs/release-cadence-design.tests.md`
 (T-121/T-122).
 
-### Cluster: autonomy-spectrum (5 files)
+### Cluster: autonomy-spectrum
 
 **Family map.** The leading file is `docs/autonomy-spectrum-system.md` - the
 flow definition (who records a run's position at intake, where it lives, how
@@ -165,7 +170,7 @@ document** - the family's paired chain stops one link short at the design
 stage. Nothing in this index changes that; the record simply notes what
 exists.
 
-### Cluster: live-in-eclipse-recurrence (5 files)
+### Cluster: live-in-eclipse-recurrence
 
 **Family map.** The leading file is `docs/live-in-eclipse-recurrence-flow.md`
 (T-085 - the system-leg flow: who mints the recurring live-in-Eclipse
@@ -175,7 +180,7 @@ as `docs/live-in-eclipse-recurrence-design.md` + `docs/live-in-eclipse-recurrenc
 (T-119/T-120), and `docs/live-in-eclipse-recurrence-architecture.md` (T-107)
 carries the component structure with no `.tests` sibling of its own.
 
-### Cluster: intake-seat (6 files)
+### Cluster: intake-seat
 
 **Family map.** The leading file is `docs/intake-seat-system.md` (T-083) - the
 governing system definition every sibling names as its basis - verified by
@@ -273,9 +278,9 @@ were true of the tree on that day, and later tickets may have overtaken them:
 `docs/opencode-v2-adoption.md` carries two lifetimes in one file: durable
 **policy** (the strict reuse policy - what the harness adopts from opencode's
 v2 surface and what it deliberately rebuilds) and **as-of records** (each
-stamped with its date). Beside it, the 24 `opencode-v2-surface-*.txt` snapshots
-(one per cross-checked opencode version, newest `docs/opencode-v2-surface-2.6.6.txt`)
-are the diff history the matrix's as-of claims were verified against.
+stamped with its date). Beside it, the `opencode-v2-surface-*.txt` snapshots
+(one per cross-checked opencode version) are the diff history the matrix's
+as-of claims were verified against.
 
 ## Retired fleet documents
 

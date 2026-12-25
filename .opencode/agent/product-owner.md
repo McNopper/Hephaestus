@@ -40,16 +40,15 @@ Nine steps, in order - the seat's contract surface (design C-1,
    - **requirement** → a ticket that walks the V (`task_create`, `stage: requirements`
      unless it is a whole objective - then a **GOAL root that is itself `stage:
      requirements`**, never a stageless root: no stage reads `NOT_APPLICABLE` at
-     readiness (`StageReadiness.java:153-154`) and the ticker's stageless lane is
-     verdict-only (never divided, never claimed, never kicked off), so a stageless
-     GOAL root sits inert and **the pipeline never starts**. The shape is the
-     `/goal` seam's (`GoalIntake.java:17-18`, `50-74`): the objective VERBATIM -
-     first line as title (the store prefixes `[requirements]`), whole text as
-     description - `type: task`, labels `[goal]`, stage `requirements`
+     readiness (`StageReadiness.of`: "ticket has no V stage") and the ticker's
+     stageless lane is verdict-only (never divided, never claimed, never kicked
+     off), so a stageless GOAL root sits inert and **the pipeline never starts**.
+     The shape is the `/goal` seam's (`GoalIntake.capture`): the objective
+     VERBATIM - first line as title (the store prefixes `[requirements]`), whole
+     text as description - `type: task`, labels `[goal]`, stage `requirements`
      (that seam passes `role: developer`; a `task_create` registration must pass
      `role: pm` explicitly - the tool defaults to `developer` when `role` is
-     omitted (TaskToolProvider.java:88); the live GOALs `T-217` and `U-112`
-     carry it - both `stage: requirements`, `role: pm`)),
+     omitted (the `task_create` case of `TaskToolProvider.dispatch`)),
    - **bug** → `task_create` with `type: bug` (reproduction + observed vs expected in
      the description; the owner's wording is quoted, your distillation is labeled),
    - **process rule / directive** → a ticket whose fulfillment lands the rule in the

@@ -649,3 +649,123 @@ same day:
   `{workspace, budgets[{limit, spent, scope, per, coverage, resetsAt}]}`),
   T-153 (model-combo detail), ROADMAP row for launched shells in the
   server browser.
+
+## H19 - v0.4.1 tagged - 2026-11-17
+
+Tag cut and pushed; no GitHub release published. Build guard (T-177), pre-release
+docs-equals-code alignment, the stageless-verdict lane and the stage encoded in the
+ticket name (50 commits since v0.4.0).
+
+## H20 - v0.4.2 tagged - 2026-11-18
+
+Tag only. opencode 2.3.2 pin bump; the schedule surface migrated to automations
+(T-178); deploy recorded as a release-definition step.
+
+## H21 - v0.4.3 tagged - 2026-11-18
+
+Tag only. `eclipse-build` reverted (deprecated); lint scoped to tracked files
+(T-184); chain-safe archive sweep landed (T-183).
+
+## H22 - v0.4.4 tagged - 2026-11-20
+
+Tag only. The `epic` field removed (basis is the chain edge); basis-only doctor
+and release-blocker fixes; owner feedback round on views.
+
+## H23 - v0.4.5 tagged - 2026-11-20
+
+Tag only. The seven-state status model: both backlogs removed, Board and docs
+rekeyed (T-202).
+
+## H24 - v0.4.6 - 2026-11-23
+
+Published GitHub release "the CI-stability patch". Coverage-manifest gate made
+environment-tolerant so both CI legs pass, opencode 2.4.0 adopted, the V-lane wave
+closed every non-owner ticket, docs-code alignment sweep (T-210..T-215). The
+precedent for "releases must be visible under Releases".
+
+## H25 - v1.0.0 - the first coherent post-pipeline release - 2026-11-27
+
+The initial release of ROADMAP's release definition, cut when all nine conditions
+held and published on GitHub (commit `3b2662e`). A rubberduck review and its fix
+lanes preceded it, and phase 4 (the trial on a new project) followed the cut.
+
+## H26 - v1.0.1 - the store-invariants patch - 2026-11-30
+
+Published patch cut on the owner's directive before the end of the day, carrying
+the stable status quo after the trial experiments.
+
+## H27 - v1.1.0 - the store-invariants minor - 2026-12-06
+
+Published minor ("commit and push as a minor release"): a new engine verb and
+readiness-semantics changes (durable references, the readiness trio) on
+opencode v2.4.5. Commit `855c5b9`.
+
+## H28 - v1.2.0 - the December wave - 2026-12-20
+
+Published minor on opencode 2.6.6: the interactive terminal host, post-abort
+reclamation, five UI consumers, in-place ticker edits, context usage read from
+server truth and the chain-marker hardening. Cross-checked on Eclipse 2026-12
+(4.42) before the cut; commit `fc6f9c1`.
+
+## H29 - the harness declared done - 2026-12-25
+
+The owner declared the harness done and closed all remaining tickets ("let define
+the harness as done, so [all] remaining tickets are done", commit `d3c9101`).
+Six acceptance instances are done by the owner's declaration, their check lines
+not run at the keyboard; eight features, fixes and measurements are
+`not-implemented`. A chain-safe sweep archived every remaining ticket (40 files,
+none skipped) and the working set was empty. The Status section of ROADMAP.md
+defines maintenance mode: no work is generated on its own, new work starts from
+a goal the owner asks for, and opencode is adopted on demand.
+
+## H30 - the maintenance-mode documentation pass - 2026-12-25 (T-318)
+
+Opened on the owner's request to "optimize, consolidate the documents in
+this harness", the day the harness was declared done. The pass removes the
+document features that kept generating work of their own and builds on the
+audit of 2026-11-26 (T-229) instead of repeating it. No document was merged or retired.
+An earlier draft of this entry gave the reason as a hard rule: 103 of the 149
+documents and support files outside the store are cited as ticket artifacts and
+the store's write verbs refuse archived tickets. The review found that too
+strict: this lane's rule 1 allowed listing the citing tickets in evidence
+instead, so a file carried in full could have moved. The result stands on the
+merits: V-pairs are structure, dated records are not carried elsewhere, and the
+retired fleet documents are deliberate pointer paths.
+
+- **The docs index stopped carrying a census.** `docs/README.md` had restated
+  its file count in every adoption round - eight values between 2026-12-01
+  and this session (90, 91, 92, 93, 94, 96 and 97 committed, 98 in the
+  working tree) - and was one short the whole time: at `d3c9101` it read
+  "97 files: 71 Markdown documents ... plus 26 support files", while
+  `git ls-files docs` returned 98 (72 Markdown, 26 support), the group table
+  having left out the index itself. The census, the table's count column, the
+  per-cluster counts and the note that explained the earlier discrepancy are
+  gone. The index now gives the three `git ls-files` commands that count the
+  directory and says that the newest API snapshot is the one with the highest
+  version in its name.
+- **Counts that had already gone false or been refitted.** `docs/TESTING.md`
+  called the build "green (27 modules)"; the reactor builds 26 projects (the
+  summary of 2026-11-30 and today's root POM agree). "22 tools" stood in
+  `.opencode/docs/contracts.md`, `eclipse/ARCHITECTURE.md` and
+  `eclipse/INSTALL.md`, last changed on 2026-12-01 when the durable-ref work
+  added `task_migrate_refs`. The agent count in the root `README.md` and the
+  skill and agent counts in `.opencode/docs/domains.md` were of the same
+  kind. Each now points at the list or the command that gives the number.
+- **Line-number citations.** 226 were counted across the tracked documents.
+  The 216 in dated records stay as they are, and 2 are worked examples about a
+  hypothetical project rather than citations. The 8 in live documents that
+  cited this repository's source now name the symbol or the section instead:
+  `StageReadiness.of`, `GoalIntake.capture`, the `task_create` case of
+  `TaskToolProvider.dispatch`, `Find-ServerJar` in `eclipse/tasks-tools.ps1`,
+  and the `guards` section of `eclipse/releng/release.ps1`. The product-owner
+  agent's example of "live" GOAL roots named T-217 and U-112, archived on
+  2026-12-20 and 2026-12-25; the example went with the citation.
+- **Moved here from the docs index, in substance:** the Phase-A audit of
+  2026-11-26 counted 64 prose documents, a re-count with `git ls-files docs`
+  gave 70 Markdown files at the time, and the audit's own buckets summed to
+  331 of the 332 tracked Markdown files then - one file sat outside its map.
+- **Not done, by rule.** `AGENTS.md` was inventoried (65 units over 523
+  lines: 88 lines of plain doctrine, 390 of doctrine wrapped in ticket and
+  date references, none of pure narrative) but not tightened - the per-rule
+  mapping the doctrine file demands was more than this pass could complete
+  rigorously. The inventory and a proposed diff are recorded on T-318.

@@ -71,7 +71,7 @@ In `opencode.json`:
   `"C:/path/to/Hephaestus/eclipse/tasks-tools.ps1"` — and keep that checkout
   around: the launcher runs **built jars**, resolved from `$ECLIPSE_HOME\dropins`
   (default `C:\eclipse-cpp`) or from `eclipse/bundles/*/target` next to itself
-  (`eclipse/tasks-tools.ps1:96-121`). Build them once in the Hephaestus
+  (`Find-ServerJar` in `eclipse/tasks-tools.ps1`). Build them once in the Hephaestus
   checkout (README "Install & Use", the *Build the tool jars* step) — that is
   the prerequisite in step 0 above. Only copy the launcher into your repo if
   you also ship the jars it should run.
@@ -135,7 +135,7 @@ about where the line is:
 - **What this repo provides:** `eclipse/releng/release.ps1`, the release
   sequence for THIS repository's Eclipse reactor. It hard-requires this layout:
   it resolves the git root and then demands `<repo>/eclipse/build.ps1`
-  (`eclipse/releng/release.ps1:32-36`), runs the Tycho quality gate
+  (the `guards` section of `eclipse/releng/release.ps1`), runs the Tycho quality gate
   (`clean verify -Pquality`), spans the version across the reactor (poms, bundle
   MANIFESTs, feature.xml via `tycho-versions:set-version`), tags `vX.Y.Z` and
   stops there — the default run ends after the tag + release commit; a bump to

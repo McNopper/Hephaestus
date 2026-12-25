@@ -65,7 +65,7 @@ and the stage loop's order below is untouched.
 the pump's one dial touchpoint, run before the stage loop):** resolve the
 run's position once per pass: from a staged ticket of the run, walk the
 `basis` chain to its root, the GOAL root (a `stage: requirements` ticket,
-as `GoalIntake.java:17-18`, `50-74` registers it - never stageless; a
+as `GoalIntake.capture` registers it - never stageless; a
 staged ticket with no chain root has no position -
 fall through); `task_get` (E2) the root and parse its dial record's
 `goal horizon` line - and ONLY that line (DD-03): the review-cadence dial
@@ -434,7 +434,8 @@ product define done.
   watchdogs stay schtasks tasks rather than shell automations).
   **Nothing machine-specific is hardcoded (T-223)** - the watchdog derives what
   it drives, so the same file works in any checkout/machine: the repo root is
-  the script's own git root (the `ticker-setup.ps1:70-80` pattern), the base
+  the script's own git root, found the way `ticker-setup.ps1` finds it
+  (`rev-parse --path-format=absolute --git-common-dir`); the base
   URL is the running service's `url` from `~/.local/state/opencode/service.json`
   (port `28894` only as last-resort fallback), and the **scheduled-task name is
   derived per repo: `<repo folder>TickerWatchdog`** - this checkout resolves to

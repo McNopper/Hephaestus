@@ -107,7 +107,7 @@ longer store-level-only: `routeReviewDoubt` is dispatched through the
 
 ### Tool surface (`pm_*` → `task_*`)
 
-22 tools (T-032 consolidation; the stage-agent pair followed under U-104, the review-doubt
+The tools (T-032 consolidation; the stage-agent pair followed under U-104, the review-doubt
 route under T-220, the durable-ref migration under T-271): `task_create`,
 `task_get`, `task_list` (returns the
 prioritized order for `status=ready`),

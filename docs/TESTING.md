@@ -32,8 +32,8 @@
    `mcp/` contents (`git ls-files mcp/` is empty; graphics is optional and
    setup-supplied).
 3. **Build the harness:** `cd eclipse; .\build.ps1 verify -Pquality` —
-   green (27 modules) is the baseline. First run downloads the Eclipse
-   target platform (slow); later runs are ~5 minutes.
+   green is the baseline (every row of the reactor summary). First run downloads
+   the Eclipse target platform (slow); later runs are ~5 minutes.
 4. **Deploy to your Eclipse:** close Eclipse, then `.\deploy-dev.ps1`
    (default target `C:\eclipse-cpp`, override with `ECLIPSE_HOME` or
    `-EclipseRoot`). Start Eclipse once with `-clean` after the first deploy.

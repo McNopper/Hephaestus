@@ -13,15 +13,15 @@ public final class ServerVersionPin {
 
   /**
    * The opencode version whose endpoint spec this client was cross-checked against (last
-   * cross-check: 2026-12-20, live v2.6.6 (217 operations, diff vs 2.6.4: +0/-0, 0 renamed, 1
-   * changed - additive only (plugin.gui optional include/revision queries), see
-   * docs/opencode-v2-adoption.md). On a mismatch, rerun the endpoint smoke against the new
-   * version's spec, then bump this pin.
+   * cross-check: 2026-12-25, live v2.6.7 (214 operations, diff vs 2.6.6: +0/-3, 0 renamed, 1
+   * changed - the experimental.secret.* family left upstream and event.subscribe lost one filter
+   * value, none of it consumed here), see docs/opencode-v2-adoption.md). On a mismatch, rerun the
+   * endpoint smoke against the new version's spec, then bump this pin.
    *
    * <p>Bump note: {@code ServerVersionPinTest} reads this field reflectively, so bumping needs no
    * test-side change.
    */
-  public static final String PINNED_VERSION = "2.6.6";
+  public static final String PINNED_VERSION = "2.6.7";
 
   private ServerVersionPin() {}
 

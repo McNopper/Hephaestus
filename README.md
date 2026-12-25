@@ -234,7 +234,7 @@ a ticket), `project-manager-route-request` (ambiguous next step), `project-manag
 
 ## Agents (lean, flat, model-neutral)
 
-This is exactly what ships in [`.opencode/agent/`](.opencode/agent/) - 18 files, one per
+This is exactly what ships in [`.opencode/agent/`](.opencode/agent/) - one file per
 row - and none of them carries a committed model (tiers resolve from your own setup; see
 *Model tiers*):
 
@@ -375,7 +375,7 @@ cp    "$HEP"/opencode.json .
 # common-dir for worktrees); a copy in a foreign repo finds no jars):
 sed -i.bak 's|eclipse/tasks-tools.ps1|'"$HEP"'/eclipse/tasks-tools.ps1|' opencode.json && rm -f opencode.json.bak
 #   emits: "command": ["pwsh", "-NoProfile", "-File", "/path/to/Hephaestus/eclipse/tasks-tools.ps1"]
-# jars prerequisite (eclipse/tasks-tools.ps1:96-121): that launcher runs BUILT jars,
+# jars prerequisite (Find-ServerJar in eclipse/tasks-tools.ps1): that launcher runs BUILT jars,
 # resolved from $ECLIPSE_HOME\dropins (default C:\eclipse-cpp) or from
 # eclipse/bundles/*/target inside the HEP checkout. Build them once per
 # "Install & Use" step 4:  cd "$HEP"/eclipse && ./build.ps1 clean verify
